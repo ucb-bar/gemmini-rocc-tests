@@ -62,7 +62,6 @@
 #define k_LOOP_WS_CONFIG_SPAD_C 25
 #define CONFIG_SCALE_MEM 26
 #define k_MX_LOAD_SCALES 27
-#define k_MX_READ_SMEM 28
 #define k_MX_LOAD_LUT  29
 #define k_MX_LUT_DISABLE 30
 #define k_LOOP_WS_CONFIG_SCALES 31
@@ -184,11 +183,6 @@
    ((uint64_t)(j_bound) << 42) | ((uint64_t)(i_bound) << 33) | (uint64_t)(dram_addr), \
     ((uint64_t)((act_in_place) ? 1 : 0) << 18) | (1ULL << 17) | ((uint64_t)(lut_update_granularity) & 0xFFFF), \
     CONFIG_SCALE_MEM)
-
-#define gemmini_mx_read_smem(dram_addr, smem_off_bf16, num_bf16) \
-  ROCC_INSTRUCTION_RS1_RS2(XCUSTOM_ACC, (uint64_t)(dram_addr), \
-    ((uint64_t)(num_bf16) << 32) | ((uint64_t)(smem_off_bf16) & 0xFFFFFFFFu), \
-    k_MX_READ_SMEM)
 
 #define CONFIG_EX 0
 #define CONFIG_LD 1

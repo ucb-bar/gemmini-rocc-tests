@@ -151,7 +151,7 @@ int main() {
 
   // Internal-spad readback: identical on the RTL AND the Spike internal-spad model -- mvout drains
   // the scratchpad where the MX output now lives (Spike deposits it there in mx_loop_ws_spad),
-  // replacing SPIKE's gemmini_mx_read_smem(mx_smem). One instruction stream for both.
+  // One instruction stream for both.
   // V1: the requant FP8 output now lives in the INTERNAL scratchpad (ex_write_to_spad=true routes
   // the requantizer output to the banks). Read it back with a plain spad->DRAM mvout -- spad reads
   // are full-width (16 FP8/row), NOT chunked like the acc path, and FP8 is byte-aligned.
