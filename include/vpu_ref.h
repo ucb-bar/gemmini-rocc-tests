@@ -1,6 +1,6 @@
 // Bit-exact reference of the Gemmini VPU (src/main/scala/gemmini/vpu/{Vpu,VpuMath}.scala).
 // Shared by the bare-metal tests (golden on the host) and the Spike model (libgemmini).
-// One VPU row = one scratchpad row = VPU_LANES (8, or 4 at DIM=8) BF16 lanes; lane l is bytes [2l, 2l+1] (little-endian) of the row.
+// One VPU row = one scratchpad row = VPU_LANES (8, or 4 at DIM=8) BF16 lanes (vpu_ref_exec_n: any count); lane l is bytes [2l, 2l+1] (little-endian) of the row.
 #ifndef VPU_REF_H
 #define VPU_REF_H
 
@@ -122,40 +122,41 @@ static inline uint16_t vpu_exp(uint16_t x) {
 }
 
 // dst[i] = op(src1[i], src2[bcast ? i/rlen : i] | imm); reductions write dst[g] = reduce(src1[g*rlen .. +rlen])
-// replicated in every lane. rows are scratchpad rows of VPU_LANES BF16. src/dst may only alias exactly (in place).
-static inline void vpu_ref_exec(int op, uint16_t (*dst)[VPU_LANES], const uint16_t (*src1)[VPU_LANES],
-                                const uint16_t (*src2)[VPU_LANES], int rows, int rlen, int bcast, uint16_t imm) {
+// replicated in every lane. rows are `lanes` BF16 each, packed. src/dst may only alias exactly (in place).
+#define VPU_MAX_LANES 64
+static inline void vpu_ref_exec_n(int lanes, int op, uint16_t *dst, const uint16_t *src1, const uint16_t *src2,
+                                  int rows, int rlen, int bcast, uint16_t imm) {
   if (vpu_is_reduction(op)) {
     for (int g = 0; g < rows / rlen; g++) {
       uint16_t mx = 0; float acc = 0;
       for (int j = 0; j < rlen; j++) {
-        const uint16_t *a = src1[g * rlen + j];
+        const uint16_t *a = src1 + (g * rlen + j) * lanes;
         uint16_t rm = 0;
-        float s[VPU_LANES];
-        for (int l = 0; l < VPU_LANES; l++) {
+        float s[VPU_MAX_LANES];
+        for (int l = 0; l < lanes; l++) {
           uint16_t v = op == VPU_RAMAX ? (uint16_t)(a[l] & 0x7fff) : a[l];
           rm = l == 0 ? v : vpu_max(rm, v);
           s[l] = vpu_bf16_to_f(a[l]);
         }
         // the RTL's pairwise lane tree (Vpu.scala tree: grouped(2) recursively); 8 lanes: ((0+1)+(2+3))+((4+5)+(6+7))
-        float t[VPU_LANES];
-        for (int l = 0; l < VPU_LANES; l++) t[l] = s[l];
-        for (int w = VPU_LANES; w > 1; w >>= 1)
+        float t[VPU_MAX_LANES];
+        for (int l = 0; l < lanes; l++) t[l] = s[l];
+        for (int w = lanes; w > 1; w >>= 1)
           for (int l = 0; l < w / 2; l++) t[l] = t[2 * l] + t[2 * l + 1];
         float rs = t[0];
         mx = j == 0 ? rm : vpu_max(mx, rm);
         acc = j == 0 ? rs : acc + rs;
       }
       uint16_t out = op == VPU_RSUM ? vpu_f_to_bf16(acc) : mx;
-      for (int l = 0; l < VPU_LANES; l++) dst[g][l] = out;
+      for (int l = 0; l < lanes; l++) dst[g * lanes + l] = out;
     }
     return;
   }
   for (int i = 0; i < rows; i++) {
-    const uint16_t *a = src1[i];
-    const uint16_t *b = vpu_uses_src2(op) ? src2[bcast ? i / rlen : i] : 0;
-    uint16_t out[VPU_LANES];
-    for (int l = 0; l < VPU_LANES; l++) {
+    const uint16_t *a = src1 + i * lanes;
+    const uint16_t *b = vpu_uses_src2(op) ? src2 + (bcast ? i / rlen : i) * lanes : 0;
+    uint16_t out[VPU_MAX_LANES];
+    for (int l = 0; l < lanes; l++) {
       switch (op) {
         case VPU_ADD:   out[l] = vpu_add(a[l], b[l]); break;
         case VPU_SUB:   out[l] = vpu_sub(a[l], b[l]); break;
@@ -171,8 +172,14 @@ static inline void vpu_ref_exec(int op, uint16_t (*dst)[VPU_LANES], const uint16
         default:        out[l] = a[l]; break;
       }
     }
-    memcpy(dst[i], out, sizeof(out));
+    memcpy(dst + i * lanes, out, lanes * sizeof(uint16_t));
   }
+}
+
+// vpu_ref_exec_n with VPU_LANES lanes
+static inline void vpu_ref_exec(int op, uint16_t (*dst)[VPU_LANES], const uint16_t (*src1)[VPU_LANES],
+                                const uint16_t (*src2)[VPU_LANES], int rows, int rlen, int bcast, uint16_t imm) {
+  vpu_ref_exec_n(VPU_LANES, op, (uint16_t *)dst, (const uint16_t *)src1, (const uint16_t *)src2, rows, rlen, bcast, imm);
 }
 
 #pragma GCC pop_options
