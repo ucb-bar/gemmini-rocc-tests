@@ -234,8 +234,11 @@ def mxk_pwr(p):
 
 
 def src(p):
-    """A one-off test in mx/src/<name>.c, built against its own config's params header (params=)."""
-    return Test(p['name'], None, None, {}, src=f"src/{p['name']}.c", params=p.get('params'))
+    """A one-off test in mx/src/<name>.c, built against its own config's params header (params=); run=<config>: the
+    config Spike runs it on, for a source that picks its data itself (default: from its data headers)."""
+    t = Test(p['name'], None, None, {}, src=f"src/{p['name']}.c", params=p.get('params'))
+    t.run = p.get('run')
+    return t
 
 
 TEMPLATES = {'asym': asym, 'src': src, 'lutk': lutk, 'mxk_pwr': mxk_pwr, 'mxk_kblock': mxk_kblock, 'mxk_micromix': mxk_micromix, 'mxk_kmixa': mxk_kmixa, 'lut_requant': lut_requant, **{k: lut_bf16(k) for k in LUT_BF16_DIM}, **{k: plain(k) for k in PLAIN}}
@@ -288,6 +291,8 @@ def yaml_dim_rows(path):
 def config_of(t):
     """The config (gemmini_params_<name>.h) a test's golden and Spike run use."""
     names = [t.data] if t.data else src_headers(os.path.join(ROOT, t.src))
+    if getattr(t, 'run', None):
+        return t.run
     return t.params or (default_config(header_gen(names[0])) if names else load.precision['dim16'])
 
 
