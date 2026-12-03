@@ -8,12 +8,11 @@ mx_tests.mk: $(src_dir)/tests.txt $(src_dir)/mxtests.py $(wildcard $(src_dir)/sr
 	python3 $(src_dir)/mxtests.py mk > $@
 include mx_tests.mk
 mx_tests = $(mx_default_tests)
-
-# MX tests need a header generated with use_mx_scaling=true (#define HAS_MX_SCALING).
-HAS_MX_SCALING := $(shell grep -q 'define HAS_MX_SCALING' $(abs_top_srcdir)/include/gemmini_params.h 2>/dev/null && echo yes)
-ifeq ($(HAS_MX_SCALING),yes)
 tests = $(mx_tests)
-endif
+
+# Params header of a test without params= (an MX config; include/gemmini_params.h is the stock int8 one).
+MX_DEFAULT_PARAMS = mx_default
+mx_params = $(or $(MX_PARAMS_$(1)),$(MX_DEFAULT_PARAMS))
 
 include $(abs_top_srcdir)/common.mk
 
@@ -27,12 +26,12 @@ MX_TEMPLATE_DEPS = $(src_dir)/include/mx_test_common.h $(wildcard $(src_dir)/tem
 # <config>/include/<name>.h, kernel data sets at <name>.bin/.h.
 MXDATA = $(src_dir)/data
 
-# Per-test extras: its params header (params=), its data headers (found as "include/<name>.h" via -iquote) and
+# Per-test extras: its params header (params=, else MX_DEFAULT_PARAMS), its data headers (found as "include/<name>.h" via -iquote) and
 # its data set (data lines).
-mx_extra_deps = $(if $(MX_PARAMS_$(1)),params/$(MX_PARAMS_$(1))/include/gemmini_params.h) \
+mx_extra_deps = params/$(call mx_params,$(1))/include/gemmini_params.h \
                 $(addprefix $(MXDATA)/,$(addsuffix .h,$(MX_HDRS_$(1)))) \
                 $(if $(MX_BLOB_$(1)),$(MXDATA)/$(MX_BLOB_$(1)).h data/$(MX_BLOB_$(1))_blob.o)
-mx_extra_flags = $(if $(MX_PARAMS_$(1)),-iquote params/$(MX_PARAMS_$(1))) \
+mx_extra_flags = -iquote params/$(call mx_params,$(1)) \
                  $(foreach h,$(MX_HDRS_$(1)),-iquote $(MXDATA)/$(firstword $(subst /, ,$(h)))) \
                  $(if $(MX_BLOB_$(1)),-I$(MXDATA))
 

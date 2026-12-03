@@ -2,7 +2,8 @@
 """MX test manifest tool: turns mx/tests.txt into test names and build flags.
 
   ./mxtests.py list [PATTERN]   test names (substring filter)
-  ./mxtests.py show NAME        template, data header and compiler flags of one test
+  ./mxtests.py show NAME        template, data header, compiler flags and Spike command of one test
+  ./mxtests.py check            every config the tests use has a libgemmini params file with its DIM and precision
   ./mxtests.py mk               make fragment (mx/Makefile includes this)
   ./mxtests.py data HEADER...   generate data headers into mx/data/ (e.g. for sources outside the build)
 
@@ -11,6 +12,8 @@ golden was made with (first line); a test needs the precision of its config: par
 `precision` default for the header's DIM. Only when they differ is the header regenerated at build, by mx/golden
 (the generator follows from the header name, header_gen), into mx/data/<config>/include/, which the test then uses.
 Kernel tests (lutk, mxk_*) get data blobs generated once into mx/data/ from the manifest's `data` lines.
+Spike runs each test on the libgemmini params file (software/libgemmini/params/) the manifest's `spike` line maps
+its config to; set LIBGEMMINI to use another libgemmini checkout.
 """
 import argparse
 import itertools
@@ -241,6 +244,8 @@ TEMPLATES = {'asym': asym, 'src': src, 'lutk': lutk, 'mxk_pwr': mxk_pwr, 'mxk_kb
 DATA = os.path.join(ROOT, 'data')   # generated data headers and blobs (shared by all build dirs)
 INCLUDE = os.path.join(ROOT, '..', 'include')
 STAMP = '// golden precision: '
+REPO = os.path.dirname(ROOT)
+LIBGEMMINI = os.environ.get('LIBGEMMINI', os.path.join(ROOT, '..', '..', 'libgemmini'))
 
 
 def config_precision(prec):
@@ -250,6 +255,40 @@ def config_precision(prec):
     if len(lines) != 2:
         sys.exit(f'gemmini_params_{prec}.h: no MESH_PROD_PRECISION / MESH_ACC_PRECISION')
     return ' '.join(lines)
+
+
+def header_dim_rows(prec):
+    """DIM and per mesh row ((prod exp, frac), (acc exp, frac)) of include/gemmini_params_<prec>.h."""
+    text = open(os.path.join(INCLUDE, f'gemmini_params_{prec}.h')).read()
+    dim = int(re.search(r'^#define DIM (\d+)', text, re.M).group(1))
+    p, a = (re.findall(r'\{(\d+),(\d+)\}', re.search(rf'^#define MESH_{k}_PRECISION (.*)$', text, re.M).group(1))
+            for k in ('PROD', 'ACC'))
+    return dim, [((int(x[0]), int(x[1])), (int(y[0]), int(y[1]))) for x, y in zip(p, a)]
+
+
+def spike_params(prec):
+    """libgemmini params file for config <prec> (manifest `spike` line)."""
+    if prec not in load.spike:
+        sys.exit(f'no `spike {prec}=` line in {MANIFEST}')
+    return os.path.join(LIBGEMMINI, 'params', load.spike[prec] + '.yaml')
+
+
+def yaml_dim_rows(path):
+    """dim and per mesh row precision of a libgemmini params file (same shape as header_dim_rows)."""
+    text = open(path).read()
+    dim = int(re.search(r'^dim:\s*(\d+)', text, re.M).group(1))
+    rows = [None] * dim
+    for lo, hi, pe, pm, ae, am in re.findall(
+            r'rows:\s*(\d+)(?:-(\d+))?,\s*prod:\s*e(\d+)m(\d+),\s*acc:\s*e(\d+)m(\d+)', text):
+        for r in range(int(lo), int(hi or lo) + 1):
+            rows[r] = ((int(pe), int(pm)), (int(ae), int(am)))
+    return dim, rows
+
+
+def config_of(t):
+    """The config (gemmini_params_<name>.h) a test's golden and Spike run use."""
+    names = [t.data] if t.data else src_headers(os.path.join(ROOT, t.src))
+    return t.params or (default_config(header_gen(names[0])) if names else load.precision['dim16'])
 
 
 def header_precision(path):
@@ -263,7 +302,7 @@ def header_precision(path):
 def load(path=MANIFEST, data=None, headers=None):
     """Tests from the manifest; `data` lines (name=<blob> gen="<generator args>") go into the data dict, and every
     generated data header into headers: {<config>/include/<name>: (Gen, config)}."""
-    tests, precision = [], {}
+    tests, precision, spike = [], {}, {}
     data = {} if data is None else data
     headers = {} if headers is None else headers
     for lineno, line in enumerate(open(path), 1):
@@ -277,6 +316,9 @@ def load(path=MANIFEST, data=None, headers=None):
         if kind == 'precision':
             precision.update(kvs)
             continue
+        if kind == 'spike':
+            spike.update(kvs)
+            continue
         if kind not in TEMPLATES:
             sys.exit(f'{path}:{lineno}: unknown template "{kind}"')
         keys = list(kvs)
@@ -285,7 +327,7 @@ def load(path=MANIFEST, data=None, headers=None):
                 tests.append(TEMPLATES[kind](dict(zip(keys, combo))))
             except (KeyError, ValueError) as e:
                 sys.exit(f'{path}:{lineno}: {e}')
-    load.precision = precision
+    load.precision, load.spike = precision, spike
     for t in tests:
         names = [t.data] if t.data else src_headers(os.path.join(ROOT, t.src))
         for n in names:
@@ -348,6 +390,7 @@ def main():
     sub.add_parser('list').add_argument('pattern', nargs='?', default='')
     sub.add_parser('show').add_argument('name')
     sub.add_parser('mk')
+    sub.add_parser('check')
     d = sub.add_parser('data')
     d.add_argument('headers', nargs='+')
     d.add_argument('--params', help='config name (gemmini_params_<name>.h); default: the precision line')
@@ -376,6 +419,16 @@ def main():
         if t.params:
             print(f'params    include/gemmini_params_{t.params}.h')
         print(f'flags     {cflags(t)}')
+        print(f'spike     GEMMINI_PARAMS={os.path.relpath(spike_params(config_of(t)), REPO)} '
+              f'spike --extension=gemmini build_rocc/mx/{t.name}-baremetal  (from {os.path.basename(REPO)}/)')
+    elif a.cmd == 'check':
+        bad = 0
+        for prec in sorted({config_of(t) for t in tests}):
+            path = spike_params(prec)
+            ok = os.path.exists(path) and yaml_dim_rows(path) == header_dim_rows(prec)
+            bad += not ok
+            print(f'{"ok      " if ok else "MISMATCH"}  gemmini_params_{prec}.h  {os.path.relpath(path, REPO)}')
+        sys.exit(1 if bad else 0)
     elif a.cmd == 'data':
         for h in a.headers:
             name = os.path.basename(h).removesuffix('.h')

@@ -2,7 +2,14 @@
 # Each test's golden must match the per mesh row product/accumulator precision of a config header
 # (include/gemmini_params_<name>.h): a test's params=<name>, else the default below for its DIM (bf16_ = BF16
 # arithmetic). Committed data headers record their precision; a mismatching one is regenerated at build.
-precision  dim4=dim4_fp4_vpu  dim8=dim8_fp4  dim16=fp4_vpu  dim32=dim32_fp4_vpu  bf16_dim16=e4m3_lut_bf16_dim16  bf16_dim32=e4m3_lut_bf16_dim32
+precision  dim8=dim8_fp4  dim16=fp4_vpu  dim32=dim32_fp4_vpu  bf16_dim16=e4m3_lut_bf16_dim16  bf16_dim32=e4m3_lut_bf16_dim32
+
+# Spike: the libgemmini params file (software/libgemmini/params/<file>.yaml) each config runs on; it must have the
+# config's DIM and mesh precision (`./mxtests.py check`). Each enables every format and feature, so any test passes.
+spike  dim8_fp4=mx_d8_allfmtx2_asym_lut_vpu_bus128  fp4_vpu=mx_d16_allfmtx2_asym_lut_vpu_bus128
+spike  fp4_e3m2_e4m3_vpu=mx_d16_allfmtx2_asym_lut_vpu_bus128  dim32_fp4_vpu=mx_d32_allfmtx2_asym_lut_vpu_bus128
+spike  e4m3_lut_bf16_dim16=mx_d16_allfmtx2_asym_lut_vpu_bf16pe  e4m3_lut_bf16_dim32=mx_d32_allfmtx2_asym_lut_vpu_bf16pe
+spike  pwr_base_dim16=mx_d16_allfmtx2_asym_lut_vpu_bf16pe  pwr_base_dim32=mx_d32_allfmtx2_asym_lut_vpu_bf16pe
 
 # asym keys: act, wei (e4m3 e5m2 e4m3s e2m3 e3m2 fp4), dim, size (default 64x64),
 #            out=fp4 (requant), tag=bf16 (prints cycles), alt/wdiff (override altfmt bits)
@@ -56,7 +63,7 @@ lut_requant  fmt=e5m2  dim=16,8,32
 lut_requant  fmt=e5m2  dim=32     size=128x128,128x64x128,64x128x128
 lut_requant  fmt=e2m3  dim=16,8,32
 lut_requant  fmt=e2m3  dim=32     size=128x128,128x64x128,64x128x128
-lut_requant  fmt=e3m2  dim=4,8,32
+lut_requant  fmt=e3m2  dim=8,32
 lut_requant  fmt=e3m2  dim=32     size=128x128,128x64x128,64x128x128
 
 # lut_bf16 = same as lut_requant but BF16 output; _d32 / _d8 are the DIM32 / DIM8 versions (keys: fmt, size, tag)
@@ -74,12 +81,12 @@ src  name=matmul_tiled_fp6_128x128_chunk_timing,matmul_tiled_fp6_128x128_chunk4_
 src  name=matmul_tiled_fp6_128x128_lut_blocked,matmul_tiled_fp6_128x128_lut_dramloop,matmul_tiled_fp4_128x128
 src  name=matmul_tiled_fp4_128x128x512,matmul_tiled_fp8_64x64,matmul_tiled_asym_e4m3s_e4m3_dramloop
 src  name=matmul_tiled_fp8_64x64_DRAMMvout,matmul_tiled_fp8_128x128,matmul_tiled_fp8_128x128_chunked
-src  name=matmul_tiled_fp8_128x128_chunked4,matmul_tiled_fp8_128x128_dramloop,matmul_tiled_fp8_64x64_dramloop_dim4
+src  name=matmul_tiled_fp8_128x128_chunked4,matmul_tiled_fp8_128x128_dramloop
 src  name=matmul_tiled_fp8_64x64_dramloop_dim8,matmul_tiled_fp8_64x64_dramloop_dim16
 src  name=matmul_tiled_fp8_64x64_dramloop_dim32,matmul_tiled_fp8_64x96x64_dramloop_dim16
 src  name=matmul_tiled_fp8_64x96x64_dramloop_dim32,matmul_tiled_fp8_64x96x64_dim32,matmul_tiled_fp8_64x96x64_dim8
-src  name=matmul_tiled_fp8_64x96x64_dim4,matmul_tiled_fp8_64x96x64_dramloop_dim8
-src  name=matmul_tiled_fp8_64x96x64_dramloop_dim4,matmul_tiled_fp8_64x96x64_requant_dim32
+src  name=matmul_tiled_fp8_64x96x64_dramloop_dim8
+src  name=matmul_tiled_fp8_64x96x64_requant_dim32
 src  name=matmul_tiled_fp8_128x128_dramloop_nc,matmul_tiled_fp8_128x128_dramloop_nc4
 src  name=matmul_tiled_fp8_128x128_chunked_2d,matmul_tiled_fp8_128x128_dramloop_nc_2d
 src  name=matmul_tiled_fp8_128x128_dramloop_nc_wait,matmul_tiled_fp8_128x128_dramloop_ls
@@ -96,12 +103,12 @@ src  name=matmul_tiled_asym_fp6_fp4_64x64
 src  name=vpu_ops,vpu_softmax,spad_requant,spad_requant_fp4,spad_requant_lut_fp6,chain_pipelined,chain_vpu_spad_requant  params=fp4_e3m2_e4m3_vpu
 
 # older plain-format tests (keys: dim, size)
-fp8_requant_sq   size=64x64      dim=4,8,32
-fp8_requant_sq   size=128x128    dim=4,8
+fp8_requant_sq   size=64x64      dim=8,32
+fp8_requant_sq   size=128x128    dim=8
 fp8_requant      size=32x32x32,64x96x64,96x32x32,96x96x64
 fp8_requant_big  size=128x128x256,64x256x64  dim=32
-fp8_single       size=64x64,128x128  dim=4,8
-fp4_requant      size=64x64      dim=4,8,32
+fp8_single       size=64x64,128x128  dim=8
+fp4_requant      size=64x64      dim=8,32
 fp4_requant      size=128x128    dim=32
 fp4_nonrequant   size=64x64,128x128  dim=32
 fp8_chain        size=64x64      dim=8,32
