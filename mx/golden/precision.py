@@ -1,8 +1,8 @@
 """Per mesh row (exp bits, frac bits) of the PE product and accumulator, for the MX goldens.
 
-Source: a config's gemmini_params.h (MESH_PROD_PRECISION / MESH_ACC_PRECISION, written by
-GemminiConfigs.generateHeader). Without --params, the ConfigsFP defaults (prodPrecision / accPrecision, or all
-BF16 for the bf16Arith configs).
+Source: the hardware's params YAML (mesh_precision; software/libgemmini/params/<hw>.yaml), or a gemmini_params.h
+(MESH_PROD_PRECISION / MESH_ACC_PRECISION). Without --params, the ConfigsFP defaults (prodPrecision /
+accPrecision, or all BF16 for the bf16Arith configs).
 """
 import re
 
@@ -12,6 +12,16 @@ _loaded = {}   # dim -> (prod, acc) from --params headers
 
 def mesh_precision(params_h):
     s = open(params_h).read()
+    if params_h.endswith('.yaml'):
+        dim = int(re.search(r'^dim:\s*(\d+)', s, re.M).group(1))
+        prod, acc = [None] * dim, [None] * dim
+        for lo, hi, pe, pm, ae, am in re.findall(
+                r'rows:\s*(\d+)(?:-(\d+))?,\s*prod:\s*e(\d+)m(\d+),\s*acc:\s*e(\d+)m(\d+)', s):
+            for r in range(int(lo), int(hi or lo) + 1):
+                prod[r], acc[r] = (int(pe), int(pm)), (int(ae), int(am))
+        if None in prod:
+            raise SystemExit(f'{params_h}: mesh_precision must cover all {dim} rows')
+        return prod, acc
 
     def get(name):
         m = re.search(r'#define %s (\{.*\})' % name, s)
@@ -35,7 +45,7 @@ def default(dim, bf16_arith=False):
 
 def add_arg(ap, many=False):
     ap.add_argument('--params', nargs='*' if many else None, default=None,
-                    help="config's gemmini_params.h (per-row product/accumulator precision)")
+                    help="hardware params YAML or gemmini_params.h (per-row product/accumulator precision)")
 
 
 def load(params):

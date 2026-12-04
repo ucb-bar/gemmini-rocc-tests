@@ -30,27 +30,28 @@ Then, add `my_test` to the `tests` list at the top of `bareMetalC/Makefile`. Aft
 
 # MX tests
 
-MX tests live in `mx/`. Build them for one target (binaries land in `build_<target>/mx/`):
+MX tests live in `mx/` and are built for one target hardware: a libgemmini params file
+(`../libgemmini/params/<hw>.yaml`) that also drives Spike, and from which RTL configs are elaborated. The same binary
+gives the same result on Spike, RTL simulation or FireSim.
 
-- RoCC (e.g. rocket, and Spike): `./build_rocc.sh mx`
-- MMIO (e.g. Radiance): `./build_mmio.sh mx`
+**Hardware.** `HW=<hw>` (a params file name or path; default `mx_d16_allfmtx2_asym_lut_vpu_bus128`) gives the build
+its `DIM`, memory sizes and LUT codebooks as `-D` flags, and the goldens their per mesh row precision. Each test builds
+for that `DIM` if it supports it (its `dim=` in `mx/tests.txt`), into `build_<target>/mx/<hw>/`.
 
-Spike runs the RoCC binaries on the libgemmini params file of the test's config, as `mx/mxtests.py show NAME` prints:
-`GEMMINI_PARAMS=../libgemmini/params/<file>.yaml spike --extension=gemmini build_rocc/mx/<test>-baremetal`.
-`mx/mxtests.py check` confirms each of those files has its config's DIM and mesh precision.
+**Goldens.** Committed data headers (`include/matmul_*.h`) record the precision they were made with, and are used when
+it matches the hardware's. Tests without one are opt-in: `GOLDEN=1`, or asking for the test by name, generates its
+golden into `mx/data/<hw>/` (bit-exact Python models, so this can take minutes). Kernel tests (`mxk`) always generate
+their data sets for the hardware.
 
-Most are generated: each line of `mx/tests.txt` is one or more tests built from `mx/templates/`.
+**Targets.** RoCC binaries (rocket, Spike): `./build_rocc.sh`; MMIO binaries (Radiance): `./build_mmio.sh`.
 
-Goldens depend on the per mesh row product and accumulation precision in a config's `gemmini_params.h`
-(`MESH_PROD_PRECISION` / `MESH_ACC_PRECISION`). The committed data headers record the precision they were made with.
-After changing the hardware, copy the elaborated `include/gemmini_params.h` to `include/gemmini_params_<name>.h`, point
-the `precision` line (or a test's `params=<name>`) in `mx/tests.txt` at it, map it to a libgemmini params file on a
-`spike` line, and rebuild: only headers whose precision differs are regenerated (into `mx/data/`).
-
-The first `make mxk` generates the kernel tests' data into `mx/data/`, which takes several minutes (bit-exact goldens in Python).
-
+```shell
+./build_rocc.sh mx HW=mx_d32_allfmtx2_asym_lut_vpu_bus128            # tests with committed goldens
+./build_rocc.sh mx HW=mx_d32_allfmtx2_asym_lut_vpu_bus128 GOLDEN=1   # all tests, generating missing goldens
+./build_rocc.sh mxk HW=mx_d16_allfmtx2_asym_lut_vpu_bf16pe           # kernel tests
+mx/mxtests.py --hw mx_d32_allfmtx2_asym_lut_vpu_bus128 show matmul_tiled_fp8_64x64_dramloop   # build flags, data, Spike command
+GEMMINI_PARAMS=../libgemmini/params/mx_d32_allfmtx2_asym_lut_vpu_bus128.yaml spike --extension=gemmini \
+  build_rocc/mx/mx_d32_allfmtx2_asym_lut_vpu_bus128/matmul_tiled_fp8_64x64_dramloop-baremetal
 ```
-mx/mxtests.py list        # all test names
-mx/mxtests.py show NAME   # how one test is built and run
-mx/mxtests.py check       # libgemmini params files match the configs
-```
+
+Plain Gemmini tests (`bareMetalC/`, `imagenet/`, ...) keep using `include/gemmini_params.h`.

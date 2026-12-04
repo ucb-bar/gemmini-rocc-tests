@@ -1,14 +1,12 @@
-// DIM=8 LOOP_WS with A, B, C in DRAM: E4M3 single, BF16 out, stored by LoopMatmulStC (acc -> DRAM). Port of
-// matmul_tiled_fp8_128x128_dramloop.c at 64x64; exercises the shared MxStoreIter on the DRAM store path.
+// LOOP_WS with A, B, C in DRAM: E4M3 single, BF16 out, stored by LoopMatmulStC (acc -> DRAM). Port of
+// matmul_tiled_fp8_128x128_dramloop.c to the MX_DATA_H shape (64x64, or 64x96 with N=96 a partial j-group);
+// exercises the shared MxStoreIter on the DRAM store path.
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "include/gemmini_testutils.h"
-#include "include/matmul_fp8_64x64_dim8.h"
-
-
-#define DIM 8
+#include MX_DATA_H
 
 typedef uint8_t elem_t;
 
@@ -43,7 +41,7 @@ int main() {
         if (errors < 16) printf("MISMATCH @(%d,%d) HW=0x%04x EXP=0x%04x\n", i, j, C_hw[i][j], C_out_bf16[i][j]);
         errors++;
       }
-  if (errors == 0) printf("fp8 DIM8 native-loop DRAM-out test PASSED (no mismatches).\n");
-  else printf("fp8 DIM8 native-loop DRAM-out test FAILED with %d mismatches.\n", errors);
+  if (errors == 0) printf("fp8 %dx%dx%d DIM%d native-loop DRAM-out test PASSED (no mismatches).\n", MATMUL_M, MATMUL_K, MATMUL_N, DIM);
+  else printf("fp8 %dx%dx%d DIM%d native-loop DRAM-out test FAILED with %d mismatches.\n", MATMUL_M, MATMUL_K, MATMUL_N, DIM, errors);
   return errors != 0;
 }

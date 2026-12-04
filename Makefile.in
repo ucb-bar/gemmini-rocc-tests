@@ -4,6 +4,9 @@ XLEN            := @XLEN@
 RISCVTOOLS      := @RISCVTOOLS@
 ROCC = examples
 RUNNER         := "spike --extension=gemmini "
+# MX tests: target hardware (a libgemmini params file, name or path); built into mx/<hw>/
+HW             ?= mx_d16_allfmtx2_asym_lut_vpu_bus128
+HW_NAME         = $(basename $(notdir $(HW)))
 
 .PHONY: all bareMetalC mx mxk clean imagenet transformers mlps
 all: bareMetalC mx imagenet transformers mlps
@@ -20,14 +23,14 @@ bareMetalC:
 	$(MAKE) -C $@ -f $(abs_top_srcdir)/$@/Makefile $(vars)
 
 mx:
-	mkdir -p $@
-	$(MAKE) -C $@ -f $(abs_top_srcdir)/$@/Makefile $(vars)
+	mkdir -p mx/$(HW_NAME)
+	$(MAKE) -C mx/$(HW_NAME) -f $(abs_top_srcdir)/mx/Makefile $(vars) HW=$(HW)
 
 # kernel tests (lutk, mxk_*): not in `all`
 mxk:
-	mkdir -p mx
-	$(MAKE) -C mx -f $(abs_top_srcdir)/mx/Makefile abs_top_srcdir=$(abs_top_srcdir) XLEN=$(XLEN) PREFIX=$(ROCC)-mx \
-	  src_dir=$(abs_top_srcdir)/mx RISCVTOOLS=$(RISCVTOOLS) mxk
+	mkdir -p mx/$(HW_NAME)
+	$(MAKE) -C mx/$(HW_NAME) -f $(abs_top_srcdir)/mx/Makefile abs_top_srcdir=$(abs_top_srcdir) XLEN=$(XLEN) PREFIX=$(ROCC)-mx \
+	  src_dir=$(abs_top_srcdir)/mx RISCVTOOLS=$(RISCVTOOLS) HW=$(HW) mxk
 
 imagenet:
 	mkdir -p $@
@@ -43,7 +46,7 @@ mlps:
 
 clean:
 	$(MAKE) -C bareMetalC -f $(abs_top_srcdir)/bareMetalC/Makefile abs_top_srcdir=$(abs_top_srcdir) PREFIX=$(ROCC)-bareMetalC clean
-	$(MAKE) -C mx -f $(abs_top_srcdir)/mx/Makefile abs_top_srcdir=$(abs_top_srcdir) src_dir=$(abs_top_srcdir)/mx PREFIX=$(ROCC)-mx clean
+	rm -rf mx
 	$(MAKE) -C imagenet -f $(abs_top_srcdir)/imagenet/Makefile abs_top_srcdir=$(abs_top_srcdir) PREFIX=$(ROCC)-imagenet clean
 	$(MAKE) -C mlps -f $(abs_top_srcdir)/mlps/Makefile abs_top_srcdir=$(abs_top_srcdir) PREFIX=$(ROCC)-mlps clean
 

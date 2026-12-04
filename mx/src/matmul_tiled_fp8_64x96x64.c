@@ -1,3 +1,4 @@
+// 64x96x64 E4M3: N=96 = a partial j-group, single-throughput BF16 to the internal spad (StCSpad).
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -8,14 +9,13 @@
 #endif
 
 #include "include/gemmini_testutils.h"
-#include "include/matmul_fp8_64x96x64.h"
+#include MX_DATA_H
 
 #define GEMMINI_SF_MEM 0x40088000
 #define GEMMINI_SF_MEM_A (GEMMINI_SF_MEM + 0x2000)
 #define GEMMINI_SF_MEM_B GEMMINI_SF_MEM
 #define SMEM 0x40000000
 
-#define DIM 16
 
 #define GEMMINI_CTRL 0x40084000
 #define GEMMINI_RS1_ADDR (GEMMINI_CTRL + 0x10)
@@ -94,7 +94,7 @@ int main() {
     }
   }
 
-  int SPAD_DEST = 128;
+  int SPAD_DEST = tiles_I * tiles_K * DIM   /* after A */;
 
   gemmini_config_st(OUT_COLS * sizeof(out_t));
   gemmini_mxquant_config_mvout((uint64_t)scale_factors, tiles_I, tiles_J, tiles_K, 0, 0, 1);
@@ -144,7 +144,7 @@ int main() {
           uint16_t got_bf16 = (got >> (lane * 16)) & 0xFFFF;
           uint16_t exp_bf16 = C_out_bf16[i][j * BF16_PER_WORD + lane];
           if (got_bf16 != exp_bf16) {
-            printf("MISMATCH @(%d,%d) HW=0x%04x EXP=0x%04x\n",
+            if (errors < 16) printf("MISMATCH @(%d,%d) HW=0x%04x EXP=0x%04x\n",
                    i, j * BF16_PER_WORD + lane, got_bf16, exp_bf16);
             errors++;
           }

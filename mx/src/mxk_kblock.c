@@ -19,7 +19,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "include/gemmini_params.h"   // the config's params header: -iquote bf16/dim<16|32>
+#include "include/gemmini_params.h"   // the target hardware's (mx/hw, -D flags from its params YAML)
 #include "include/gemmini_testutils.h"
 #include "include/vpu_ref.h"
 #include LK_DATA_H

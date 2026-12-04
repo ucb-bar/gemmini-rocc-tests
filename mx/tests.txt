@@ -1,18 +1,9 @@
-# One line = one or more tests (dim=16,8,32 makes three). `./mxtests.py list` prints the names.
-# Each test's golden must match the per mesh row product/accumulator precision of a config header
-# (include/gemmini_params_<name>.h): a test's params=<name>, else the default below for its DIM (bf16_ = BF16
-# arithmetic). Committed data headers record their precision; a mismatching one is regenerated at build.
-precision  dim8=dim8_fp4  dim16=fp4_vpu  dim32=dim32_fp4_vpu  bf16_dim16=e4m3_lut_bf16_dim16  bf16_dim32=e4m3_lut_bf16_dim32
-
-# Spike: the libgemmini params file (software/libgemmini/params/<file>.yaml) each config runs on; it must have the
-# config's DIM and mesh precision (`./mxtests.py check`). Each enables every format and feature, so any test passes.
-spike  dim8_fp4=mx_d8_allfmtx2_asym_lut_vpu_bus128  fp4_vpu=mx_d16_allfmtx2_asym_lut_vpu_bus128
-spike  fp4_e3m2_e4m3_vpu=mx_d16_allfmtx2_asym_lut_vpu_bus128  dim32_fp4_vpu=mx_d32_allfmtx2_asym_lut_vpu_bus128
-spike  e4m3_lut_bf16_dim16=mx_d16_allfmtx2_asym_lut_vpu_bf16pe  e4m3_lut_bf16_dim32=mx_d32_allfmtx2_asym_lut_vpu_bf16pe
-spike  pwr_base_dim16=mx_d16_allfmtx2_asym_lut_vpu_bf16pe  pwr_base_dim32=mx_d32_allfmtx2_asym_lut_vpu_bf16pe
+# One line = one or more tests. Every test builds for the target hardware's DIM (mx/mxtests.py --hw / make HW=),
+# if the line supports it: dim= lists the DIMs a line's tests support (default 16). `./mxtests.py list` prints the
+# names for the selected hardware.
 
 # asym keys: act, wei (e4m3 e5m2 e4m3s e2m3 e3m2 fp4), dim, size (default 64x64),
-#            out=fp4 (requant), tag=bf16 (prints cycles), alt/wdiff (override altfmt bits)
+#            out=fp4 (requant), alt/wdiff (override altfmt bits)
 
 asym  act=e2m3   wei=e3m2   dim=16,8,32
 asym  act=e2m3   wei=e4m3   dim=16,8,32
@@ -33,11 +24,9 @@ asym  act=e4m3   wei=fp4    dim=16,8,32
 asym  act=e4m3s  wei=e2m3   dim=16,8,32
 asym  act=e4m3s  wei=e3m2   dim=16,8,32
 asym  act=e4m3s  wei=e4m3   dim=16,8,32
-asym  act=e4m3s  wei=e4m3   dim=16,32    tag=bf16
 asym  act=e4m3s  wei=e5m2   dim=16,8,32
 asym  act=e4m3s  wei=e5m2   dim=32       size=128x128x256
 asym  act=e4m3s  wei=fp4    dim=16,8,32
-asym  act=e4m3s  wei=fp4    dim=16,32    tag=bf16
 asym  act=e4m3s  wei=fp4    dim=16       size=128x128
 asym  act=e4m3s  wei=fp4    dim=16       size=16x32
 asym  act=e4m3s  wei=fp4    dim=32       size=128x128x256
@@ -54,9 +43,8 @@ asym  act=fp4    wei=e4m3s  dim=16,8,32
 asym  act=fp4    wei=e4m3s  dim=16,8,32  out=fp4
 asym  act=fp4    wei=e5m2   dim=16,8,32
 
-# lut_requant keys: fmt (e4m3 e5m2 e2m3 e3m2), dim, size, tag=bf16 (bf16-golden data header)
+# lut_requant keys: fmt (e4m3 e5m2 e2m3 e3m2), dim, size
 lut_requant  fmt=e4m3  dim=16,8,32
-lut_requant  fmt=e4m3  dim=16,32  tag=bf16
 lut_requant  fmt=e4m3  dim=8,32   size=128x128
 lut_requant  fmt=e4m3  dim=32     size=128x64x128,64x128x128
 lut_requant  fmt=e5m2  dim=16,8,32
@@ -66,12 +54,10 @@ lut_requant  fmt=e2m3  dim=32     size=128x128,128x64x128,64x128x128
 lut_requant  fmt=e3m2  dim=8,32
 lut_requant  fmt=e3m2  dim=32     size=128x128,128x64x128,64x128x128
 
-# lut_bf16 = same as lut_requant but BF16 output; _d32 / _d8 are the DIM32 / DIM8 versions (keys: fmt, size, tag)
-lut_bf16      fmt=e4m3,e5m2,e2m3
-lut_bf16      fmt=e4m3  tag=bf16
-lut_bf16_d32  fmt=e4m3
-lut_bf16_d32  fmt=e4m3  tag=bf16
-lut_bf16_d8   fmt=e4m3  size=64x64,128x128
+# lut_bf16 = same as lut_requant but BF16 output (keys: fmt, dim, size)
+lut_bf16  fmt=e4m3       dim=8,16,32
+lut_bf16  fmt=e5m2,e2m3
+lut_bf16  fmt=e4m3       dim=8  size=128x128
 
 # one-off sources in mx/src (src keys: name, params = gemmini_params_<params>.h); their data headers are the
 # include/matmul_*.h they name
@@ -80,29 +66,31 @@ src  name=matmul_tiled_fp6_128x128x512_requant,matmul_tiled_fp6_64x64_chain,matm
 src  name=matmul_tiled_fp6_128x128_chunk_timing,matmul_tiled_fp6_128x128_chunk4_timing
 src  name=matmul_tiled_fp6_128x128_lut_blocked,matmul_tiled_fp6_128x128_lut_dramloop,matmul_tiled_fp4_128x128
 src  name=matmul_tiled_fp4_128x128x512,matmul_tiled_fp8_64x64
-# picks its data by the header's DIM: the dim32 BF16 set on the default MX header
-src  name=matmul_tiled_asym_e4m3s_e4m3_dramloop  run=e4m3_lut_bf16_dim32
+# picks its data by DIM (the 128x512x1024 set at dim 32)
+src  name=matmul_tiled_asym_e4m3s_e4m3_dramloop  dim=32
 src  name=matmul_tiled_fp8_64x64_DRAMMvout,matmul_tiled_fp8_128x128,matmul_tiled_fp8_128x128_chunked
 src  name=matmul_tiled_fp8_128x128_chunked4,matmul_tiled_fp8_128x128_dramloop
-src  name=matmul_tiled_fp8_64x64_dramloop_dim8,matmul_tiled_fp8_64x64_dramloop_dim16
-src  name=matmul_tiled_fp8_64x64_dramloop_dim32,matmul_tiled_fp8_64x96x64_dramloop_dim16
-src  name=matmul_tiled_fp8_64x96x64_dramloop_dim32,matmul_tiled_fp8_64x96x64_dim32,matmul_tiled_fp8_64x96x64_dim8
-src  name=matmul_tiled_fp8_64x96x64_dramloop_dim8
-src  name=matmul_tiled_fp8_64x96x64_requant_dim32
 src  name=matmul_tiled_fp8_128x128_dramloop_nc,matmul_tiled_fp8_128x128_dramloop_nc4
 src  name=matmul_tiled_fp8_128x128_chunked_2d,matmul_tiled_fp8_128x128_dramloop_nc_2d
 src  name=matmul_tiled_fp8_128x128_dramloop_nc_wait,matmul_tiled_fp8_128x128_dramloop_ls
 src  name=matmul_tiled_fp8_128x128_dramloop_ls4,matmul_tiled_fp8_128x128_dramloop_kt
 src  name=matmul_tiled_fp8_128x128_dramloop_relu,mx_mem_bw,matmul_tiled_fp8_128x128x256
 src  name=matmul_tiled_fp8_128x128x256_DRAMMvout,matmul_tiled_fp8_64x64_requant
-src  name=matmul_tiled_fp4_128x128x64_requant_dim32,matmul_tiled_asym_fp4_fp6_64x64_dim32
-src  name=matmul_tiled_asym_fp6_fp4_64x64_dim32,matmul_tiled_asym_fp4_fp6_128x128x256_dim32
-src  name=matmul_tiled_asym_fp4_fp6_64x64_dim8,matmul_tiled_asym_fp6_fp4_64x64_dim8,matmul_tiled_fp8_64x64_chain
-src  name=matmul_tiled_fp8_128x128_chain,matmul_tiled_fp8_128x128_requant,matmul_tiled_fp8_64x96x64
+src  name=matmul_tiled_fp8_64x64_chain
+src  name=matmul_tiled_fp8_128x128_chain,matmul_tiled_fp8_128x128_requant
 src  name=matmul_tiled_fp8_96x32x32,matmul_tiled_fp8_96x96x64,matmul_tiled_fp8_32x32x32,matmul_tiled_fp4_64x64_requant
-src  name=matmul_tiled_fp4_128x128_requant,matmul_tiled_fp4_128x128x512_requant,matmul_tiled_asym_fp4_fp6_64x64
-src  name=matmul_tiled_asym_fp6_fp4_64x64
-src  name=vpu_ops,vpu_softmax,spad_requant,spad_requant_fp4,spad_requant_lut_fp6,chain_pipelined,chain_vpu_spad_requant  params=fp4_e3m2_e4m3_vpu
+src  name=matmul_tiled_fp4_128x128_requant,matmul_tiled_fp4_128x128x512_requant
+# DIM-generic one-offs: data= is the data header (its _dim<N> variant at N != 16), file= a shared source
+src  name=matmul_tiled_fp8_64x64_dramloop     file=matmul_tiled_fp8_dramloop  data=matmul_fp8_64x64     dim=8,16,32
+src  name=matmul_tiled_fp8_64x96x64_dramloop  file=matmul_tiled_fp8_dramloop  data=matmul_fp8_64x96x64  dim=8,16,32
+src  name=matmul_tiled_fp8_64x96x64           data=matmul_fp8_64x96x64                                 dim=8,16,32
+src  name=matmul_tiled_asym_fp6_fp4_64x64     data=matmul_data_asym_fp6_fp4                            dim=8,16,32
+src  name=matmul_tiled_asym_fp4_fp6_64x64     file=matmul_tiled_asym_fp4_fp6  data=matmul_data_asym_fp4_fp6  dim=8,16,32
+src  name=matmul_tiled_asym_fp4_fp6_128x128x256  file=matmul_tiled_asym_fp4_fp6  data=matmul_data_asym_fp4_fp6_128x128x256  dim=32
+# dim32 only (the template covers dim16)
+src  name=matmul_tiled_fp4_128x128x64_requant  dim=32
+src  name=matmul_tiled_fp8_64x96x64_requant    dim=32
+src  name=vpu_ops,vpu_softmax,spad_requant,spad_requant_fp4,spad_requant_lut_fp6,chain_pipelined,chain_vpu_spad_requant
 
 # older plain-format tests (keys: dim, size)
 fp8_requant_sq   size=64x64      dim=8,32
@@ -116,7 +104,7 @@ fp4_nonrequant   size=64x64,128x128  dim=32
 fp8_chain        size=64x64      dim=8,32
 fp4_chain        size=64x64,128x128
 
-# Kernel tests (opt-in: `make mxk`): mx/src kernels on the BF16 LUT configs (params=pwr_base_dim<dim>).
+# Kernel tests (opt-in: `make mxk`): mx/src kernels for the BF16 LUT hardware.
 # data lines: name = data set (<name>.bin + .h, generated at build into data/), gen = mx/golden command.
 data  name=lutk_tiny    gen="gen_lutk_proj.py --m 32 --k 128 --n 64 --tag tiny --seed 0"
 data  name=lutk_tiny64  gen="gen_lutk_proj.py --m 64 --k 128 --n 64 --tag tiny64 --seed 0"

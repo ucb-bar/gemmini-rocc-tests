@@ -4,27 +4,28 @@
 #include <stdint.h>
 #include <limits.h>
 
+// MX Gemmini. The hardware's values come from its params YAML as -D flags (mx/mxtests.py):
+// DIM, BANK_NUM, BANK_ROWS, ACC_ROWS, SPAD_ROW_ADDR_BITS and, with a QuantLut, LUT_W_CODEBOOKS.
+#if !defined(DIM) || !defined(BANK_NUM) || !defined(BANK_ROWS) || !defined(ACC_ROWS) || !defined(SPAD_ROW_ADDR_BITS)
+#error "MX build: DIM, BANK_NUM, BANK_ROWS, ACC_ROWS, SPAD_ROW_ADDR_BITS come from the hardware YAML (HW=)"
+#endif
+
 #define XCUSTOM_ACC 3
-#define DIM 16
 #define ADDR_LEN 32
-#define BANK_NUM 4
-#define BANK_ROWS 4096
-#define SPAD_ROW_ADDR_BITS 14
-#define ACC_ROWS 512
 #define MAX_BYTES 64
 #define MAX_BLOCK_LEN (MAX_BYTES/(DIM*1))
 #define MAX_BLOCK_LEN_ACC 1
 
 typedef uint8_t elem_t;
 #define ELEM_T_IS_LOWPREC_FLOAT
-static const float elem_t_max = 4095;
+static const float elem_t_max = 65535;
 static const float elem_t_min = 0;
 typedef uint64_t acc_t;
 typedef uint64_t full_t;
 
 #define ELEM_T_IS_FLOAT
-#define ELEM_T_EXP_BITS 3
-#define ELEM_T_SIG_BITS 3
+#define ELEM_T_EXP_BITS 4
+#define ELEM_T_SIG_BITS 4
 #define ACC_T_EXP_BITS 8
 #define ACC_T_SIG_BITS 8
 typedef uint8_t elem_t_bits;
@@ -41,9 +42,6 @@ typedef uint32_t acc_scale_t_bits;
 
 #define HAS_MX_SCALING
 
-// Per mesh row {exp bits, frac bits} of the product and accumulator; the MX goldens are generated from these.
-#define MESH_PROD_PRECISION {{4,3},{4,3},{4,3},{4,3},{4,3},{4,3},{4,3},{4,3},{4,3},{4,3},{4,3},{4,3},{4,3},{4,3},{4,3},{4,3}}
-#define MESH_ACC_PRECISION {{4,4},{4,4},{4,4},{4,4},{4,4},{4,4},{4,4},{4,4},{4,5},{4,5},{4,6},{4,6},{4,6},{4,6},{4,6},{8,7}}
 
 #define row_align(blocks) __attribute__((aligned(blocks*DIM*sizeof(elem_t))))
 #define row_align_acc(blocks) __attribute__((aligned(blocks*DIM*sizeof(acc_t))))

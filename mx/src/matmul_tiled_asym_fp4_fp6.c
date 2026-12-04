@@ -12,10 +12,9 @@
 #endif
 
 #include "include/gemmini_testutils.h"
-#include "include/matmul_data_asym_fp4_fp6_dim8.h"
+#include MX_DATA_H
 
 #define TILE 16
-#define DIM 8
 #define VALUES_PER_BYTE 2
 #define USE_LUT 1
 #define QUANT_LUT_UPDATE_GRANULARITY 1
