@@ -34,20 +34,29 @@ MX tests live in `mx/` and are built for one target hardware: a libgemmini param
 (`../libgemmini/params/<hw>.yaml`) that also drives Spike, and from which RTL configs are elaborated. The same binary
 gives the same result on Spike, RTL simulation or FireSim.
 
+**Tests.** Every test is a template in `mx/templates/` plus keys on a line of `mx/tests.txt` (format, size, variant);
+`mx/mxtests.py` expands the lines into test names and build flags. No test has its own source per size or `DIM`.
+
 **Hardware.** `HW=<hw>` (a params file name or path; default `mx_d16_allfmtx2_asym_lut_vpu_bus128`) gives the build
 its `DIM`, memory sizes and LUT codebooks as `-D` flags, and the goldens their per mesh row precision. Each test builds
-for that `DIM` if it supports it (its `dim=` in `mx/tests.txt`), into `build_<target>/mx/<hw>/`.
+for that `DIM` when its shape splits into the mesh tiles, into `build_<target>/mx/<hw>/`. Several files
+(`HW="<hw> <hw> ..."`) build one after another.
+
+**Sizes.** `SIZE=MxN[xK],...` also builds every sized test at those sizes, with goldens generated for them.
 
 **Goldens.** Committed data headers (`include/matmul_*.h`) record the precision they were made with, and are used when
-it matches the hardware's. Tests without one are opt-in: `GOLDEN=1`, or asking for the test by name, generates its
-golden into `mx/data/<hw>/` (bit-exact Python models, so this can take minutes). Kernel tests (`mxk`) always generate
-their data sets for the hardware.
+it matches the hardware's. Tests without one are opt-in: `GOLDEN=1`, `SIZE=`, or asking for the test by name, generates
+its golden into `mx/data/<hw>/` (bit-exact Python models, so this can take minutes). Kernel tests (`mxk`) always
+generate their data sets for the hardware.
+The TinyLlama MLP and attention kernels (`llama_mlp`, `llama_attention`) run on small captured data committed in
+`mlps/` and `transformers/`, so they build only for hardware with that data's precision (16x16).
 
 **Targets.** RoCC binaries (rocket, Spike): `./build_rocc.sh`; MMIO binaries (Radiance): `./build_mmio.sh`.
 
 ```shell
 ./build_rocc.sh mx HW=mx_d32_allfmtx2_asym_lut_vpu_bus128            # tests with committed goldens
 ./build_rocc.sh mx HW=mx_d32_allfmtx2_asym_lut_vpu_bus128 GOLDEN=1   # all tests, generating missing goldens
+./build_rocc.sh mx HW="mx_d8_allfmtx2_asym_lut_vpu_bus128 mx_d16_allfmtx2_asym_lut_vpu_bus128" SIZE=256x256
 ./build_rocc.sh mxk HW=mx_d16_allfmtx2_asym_lut_vpu_bf16pe           # kernel tests
 mx/mxtests.py --hw mx_d32_allfmtx2_asym_lut_vpu_bus128 show matmul_tiled_fp8_64x64_dramloop   # build flags, data, Spike command
 GEMMINI_PARAMS=../libgemmini/params/mx_d32_allfmtx2_asym_lut_vpu_bus128.yaml spike --extension=gemmini \

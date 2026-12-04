@@ -1,110 +1,125 @@
-# One line = one or more tests. Every test builds for the target hardware's DIM (mx/mxtests.py --hw / make HW=),
-# if the line supports it: dim= lists the DIMs a line's tests support (default 16). `./mxtests.py list` prints the
-# names for the selected hardware.
+# One line = one or more tests (every combination of its comma-separated key values). Every test builds for the target
+# hardware's DIM (mx/mxtests.py --hw / make HW=) when its shape splits into that DIM's tiles; dim= limits a line to the
+# DIMs it supports. `./mxtests.py list` prints the names for the selected hardware.
 
 # asym keys: act, wei (e4m3 e5m2 e4m3s e2m3 e3m2 fp4), dim, size (default 64x64),
 #            out=fp4 (requant), alt/wdiff (override altfmt bits)
 
-asym  act=e2m3   wei=e3m2   dim=16,8,32
-asym  act=e2m3   wei=e4m3   dim=16,8,32
-asym  act=e2m3   wei=e4m3s  dim=16,8,32
-asym  act=e2m3   wei=e4m3s  dim=16,8,32  out=fp4
-asym  act=e2m3   wei=e5m2   dim=16,8,32
-asym  act=e2m3   wei=e5m2   dim=32       size=128x128x256
-asym  act=e2m3   wei=fp4    dim=16,8,32
-asym  act=e3m2   wei=e2m3   dim=16,8,32
-asym  act=e3m2   wei=e4m3   dim=16,8,32
-asym  act=e3m2   wei=e4m3s  dim=16,8,32
-asym  act=e3m2   wei=e5m2   dim=16,8,32
-asym  act=e4m3   wei=e2m3   dim=16,8,32
-asym  act=e4m3   wei=e3m2   dim=16,8,32
-asym  act=e4m3   wei=e4m3s  dim=16,8,32
-asym  act=e4m3   wei=e5m2   dim=16,8,32
-asym  act=e4m3   wei=fp4    dim=16,8,32
-asym  act=e4m3s  wei=e2m3   dim=16,8,32
-asym  act=e4m3s  wei=e3m2   dim=16,8,32
-asym  act=e4m3s  wei=e4m3   dim=16,8,32
-asym  act=e4m3s  wei=e5m2   dim=16,8,32
-asym  act=e4m3s  wei=e5m2   dim=32       size=128x128x256
-asym  act=e4m3s  wei=fp4    dim=16,8,32
-asym  act=e4m3s  wei=fp4    dim=16       size=128x128
-asym  act=e4m3s  wei=fp4    dim=16       size=16x32
-asym  act=e4m3s  wei=fp4    dim=32       size=128x128x256
-asym  act=e5m2   wei=e2m3   dim=16,8,32
-asym  act=e5m2   wei=e3m2   dim=16,8,32
-asym  act=e5m2   wei=e4m3   dim=16,8,32
-asym  act=e5m2   wei=e4m3s  dim=16,8,32
-asym  act=e5m2   wei=e4m3s  dim=16,8,32  out=fp4
-asym  act=e5m2   wei=e4m3s  dim=32       size=64x96x64
-asym  act=e5m2   wei=fp4    dim=16,8,32
-asym  act=fp4    wei=e2m3   dim=16,8,32  alt=0 wdiff=1
-asym  act=fp4    wei=e4m3   dim=16,8,32
-asym  act=fp4    wei=e4m3s  dim=16,8,32
-asym  act=fp4    wei=e4m3s  dim=16,8,32  out=fp4
-asym  act=fp4    wei=e5m2   dim=16,8,32
+asym  act=e2m3   wei=e3m2
+asym  act=e2m3   wei=e4m3
+asym  act=e2m3   wei=e4m3s
+asym  act=e2m3   wei=e4m3s  out=fp4
+asym  act=e2m3   wei=e5m2
+asym  act=e2m3   wei=e5m2       size=128x128x256
+asym  act=e2m3   wei=fp4
+asym  act=e3m2   wei=e2m3
+asym  act=e3m2   wei=e4m3
+asym  act=e3m2   wei=e4m3s
+asym  act=e3m2   wei=e5m2
+asym  act=e4m3   wei=e2m3
+asym  act=e4m3   wei=e3m2
+asym  act=e4m3   wei=e4m3s
+asym  act=e4m3   wei=e5m2
+asym  act=e4m3   wei=fp4
+asym  act=e4m3s  wei=e2m3
+asym  act=e4m3s  wei=e3m2
+asym  act=e4m3s  wei=e4m3
+asym  act=e4m3s  wei=e5m2
+asym  act=e4m3s  wei=e5m2       size=128x128x256
+asym  act=e4m3s  wei=fp4
+asym  act=e4m3s  wei=fp4       size=128x128
+asym  act=e4m3s  wei=fp4       size=16x32
+asym  act=e4m3s  wei=fp4       size=128x128x256
+asym  act=e5m2   wei=e2m3
+asym  act=e5m2   wei=e3m2
+asym  act=e5m2   wei=e4m3
+asym  act=e5m2   wei=e4m3s
+asym  act=e5m2   wei=e4m3s  out=fp4
+asym  act=e5m2   wei=e4m3s       size=64x96x64
+asym  act=e5m2   wei=fp4
+asym  act=fp4    wei=e2m3  alt=0 wdiff=1
+asym  act=fp4    wei=e4m3
+asym  act=fp4    wei=e4m3s
+asym  act=fp4    wei=e4m3s  out=fp4
+asym  act=fp4    wei=e5m2
+asym  act=fp4    wei=e3m2
+asym  act=fp4    wei=e3m2       size=128x128x256
+asym  act=e3m2   wei=fp4
 
 # lut_requant keys: fmt (e4m3 e5m2 e2m3 e3m2), dim, size
-lut_requant  fmt=e4m3  dim=16,8,32
-lut_requant  fmt=e4m3  dim=8,32   size=128x128
-lut_requant  fmt=e4m3  dim=32     size=128x64x128,64x128x128
-lut_requant  fmt=e5m2  dim=16,8,32
-lut_requant  fmt=e5m2  dim=32     size=128x128,128x64x128,64x128x128
-lut_requant  fmt=e2m3  dim=16,8,32
-lut_requant  fmt=e2m3  dim=32     size=128x128,128x64x128,64x128x128
-lut_requant  fmt=e3m2  dim=8,32
-lut_requant  fmt=e3m2  dim=32     size=128x128,128x64x128,64x128x128
+lut_requant  fmt=e4m3
+lut_requant  fmt=e4m3   size=128x128
+lut_requant  fmt=e4m3     size=128x64x128,64x128x128
+lut_requant  fmt=e5m2
+lut_requant  fmt=e5m2     size=128x128,128x64x128,64x128x128
+lut_requant  fmt=e2m3
+lut_requant  fmt=e2m3     size=128x128,128x64x128,64x128x128
+lut_requant  fmt=e3m2
+lut_requant  fmt=e3m2  size=128x128x512
+lut_requant  fmt=e3m2     size=128x128,128x64x128,64x128x128
 
 # lut_bf16 = same as lut_requant but BF16 output (keys: fmt, dim, size)
-lut_bf16  fmt=e4m3       dim=8,16,32
+lut_bf16  fmt=e4m3
 lut_bf16  fmt=e5m2,e2m3
-lut_bf16  fmt=e4m3       dim=8  size=128x128
+lut_bf16  fmt=e4m3  size=128x128
+lut_bf16  fmt=e3m2  size=64x64,128x128,128x128x512
 
-# one-off sources in mx/src (src keys: name, params = gemmini_params_<params>.h); their data headers are the
-# include/matmul_*.h they name
-src  name=matmul_tiled_fp4_64x64,matmul_tiled_fp6_128x128,matmul_tiled_fp6_128x128x512
-src  name=matmul_tiled_fp6_128x128x512_requant,matmul_tiled_fp6_64x64_chain,matmul_tiled_fp6_128x128_chain
-src  name=matmul_tiled_fp6_128x128_chunk_timing,matmul_tiled_fp6_128x128_chunk4_timing
-src  name=matmul_tiled_fp6_128x128_lut_blocked,matmul_tiled_fp6_128x128_lut_dramloop,matmul_tiled_fp4_128x128
-src  name=matmul_tiled_fp4_128x128x512,matmul_tiled_fp8_64x64
-# picks its data by DIM (the 128x512x1024 set at dim 32)
-src  name=matmul_tiled_asym_e4m3s_e4m3_dramloop  dim=32
-src  name=matmul_tiled_fp8_64x64_DRAMMvout,matmul_tiled_fp8_128x128,matmul_tiled_fp8_128x128_chunked
-src  name=matmul_tiled_fp8_128x128_chunked4,matmul_tiled_fp8_128x128_dramloop
-src  name=matmul_tiled_fp8_128x128_dramloop_nc,matmul_tiled_fp8_128x128_dramloop_nc4
-src  name=matmul_tiled_fp8_128x128_chunked_2d,matmul_tiled_fp8_128x128_dramloop_nc_2d
-src  name=matmul_tiled_fp8_128x128_dramloop_nc_wait,matmul_tiled_fp8_128x128_dramloop_ls
-src  name=matmul_tiled_fp8_128x128_dramloop_ls4,matmul_tiled_fp8_128x128_dramloop_kt
-src  name=matmul_tiled_fp8_128x128_dramloop_relu,mx_mem_bw,matmul_tiled_fp8_128x128x256
-src  name=matmul_tiled_fp8_128x128x256_DRAMMvout,matmul_tiled_fp8_64x64_requant
-src  name=matmul_tiled_fp8_64x64_chain
-src  name=matmul_tiled_fp8_128x128_chain,matmul_tiled_fp8_128x128_requant
-src  name=matmul_tiled_fp8_96x32x32,matmul_tiled_fp8_96x96x64,matmul_tiled_fp8_32x32x32,matmul_tiled_fp4_64x64_requant
-src  name=matmul_tiled_fp4_128x128_requant,matmul_tiled_fp4_128x128x512_requant
-# DIM-generic one-offs: data= is the data header (its _dim<N> variant at N != 16), file= a shared source
-src  name=matmul_tiled_fp8_64x64_dramloop     file=matmul_tiled_fp8_dramloop  data=matmul_fp8_64x64     dim=8,16,32
-src  name=matmul_tiled_fp8_64x96x64_dramloop  file=matmul_tiled_fp8_dramloop  data=matmul_fp8_64x96x64  dim=8,16,32
-src  name=matmul_tiled_fp8_64x96x64           data=matmul_fp8_64x96x64                                 dim=8,16,32
-src  name=matmul_tiled_asym_fp6_fp4_64x64     data=matmul_data_asym_fp6_fp4                            dim=8,16,32
-src  name=matmul_tiled_asym_fp4_fp6_64x64     file=matmul_tiled_asym_fp4_fp6  data=matmul_data_asym_fp4_fp6  dim=8,16,32
-src  name=matmul_tiled_asym_fp4_fp6_128x128x256  file=matmul_tiled_asym_fp4_fp6  data=matmul_data_asym_fp4_fp6_128x128x256  dim=32
-# dim32 only (the template covers dim16)
-src  name=matmul_tiled_fp4_128x128x64_requant  dim=32
-src  name=matmul_tiled_fp8_64x96x64_requant    dim=32
-src  name=vpu_ops,vpu_softmax,spad_requant,spad_requant_fp4,spad_requant_lut_fp6,chain_pipelined,chain_vpu_spad_requant
+# tests with no keys of their own (templates/<name>.c; name= renames, data= is the data header)
+vpu_ops
+vpu_softmax
+spad_requant
+spad_requant_fp4
+spad_requant_lut_fp6    data=matmul_data_mx_lut_e3m2_128x128
+chain_pipelined         data=matmul_fp8_64x64_chain
+chain_vpu_spad_requant  data=matmul_fp8_64x64_chain
+mx_mem_bw               data=matmul_fp8_128x128
+fp6_lut_blocked         name=matmul_tiled_fp6_128x128_lut_blocked  data=matmul_data_mx_lut_e3m2_128x128  dim=8,16
 
-# older plain-format tests (keys: dim, size)
-fp8_requant_sq   size=64x64      dim=8,32
-fp8_requant_sq   size=128x128    dim=8
-fp8_requant      size=32x32x32,64x96x64,96x32x32,96x96x64
-fp8_requant_big  size=128x128x256,64x256x64  dim=32
-fp8_single       size=64x64,128x128  dim=8
-fp4_requant      size=64x64      dim=8,32
-fp4_requant      size=128x128    dim=32
-fp4_nonrequant   size=64x64,128x128  dim=32
-fp8_chain        size=64x64      dim=8,32
-fp4_chain        size=64x64,128x128
+# TinyLlama MLP / attention kernels on captured data committed under mlps/ and transformers/ (built for hardware whose
+# precision matches it); native=1: the native DRAM-loop schedule
+llama_mlp        data=mlps/llama_mlp_tiny.h          native=0,1  dim=16
+llama_attention  data=transformers/llama_attn_tiny.h  native=0,1  dim=16
 
-# Kernel tests (opt-in: `make mxk`): mx/src kernels for the BF16 LUT hardware.
+# fp8 keys: size (MxN[xK]), out=bf16|fp8 (requant), mvout=spad|dram (BF16 from the accumulator), dim;
+#          mvin_wide=1 (one mvin per several k-tiles)
+fp8  size=32x32x32,64x64,64x96x64,96x32x32,96x96x64,128x128x256,64x256x64  out=bf16,fp8
+fp8  size=128x128  out=fp8
+fp8  size=128x128  mvin_wide=1
+fp8  size=64x64,128x128x256  mvout=dram
+
+# fp4 keys: size, out=bf16|fp4 (requant), dim
+fp4  size=64x64,128x128,128x128x64,128x128x512  out=bf16,fp4
+
+# dramloop keys: act, wei, size, nc / kt (N-chunk / K-tile per loop), ares=1 (A resident), dim
+dramloop  act=e4m3s  wei=e4m3s  size=64x64,64x96x64,128x128
+dramloop  act=fp4    wei=fp4    size=64x64,128x128
+dramloop  act=e3m2   wei=e3m2   size=128x128  nc=64  kt=64
+dramloop  act=e4m3s  wei=fp4    size=64x64
+dramloop  act=e4m3s  wei=e4m3   size=64x64
+dramloop  act=e4m3s  wei=e4m3   size=128x512x1024  nc=64  kt=512  ares=1
+
+# perf variants (keys: size, tag = name suffix, dim; knobs chunks, ktiles, ls = loop-managed scales, s2d = 2-D scale
+# loads, wait = config waits for the scale loads instead of a fence, relu)
+fp8_dramloop_nc   tag=dramloop_nc       chunks=2
+fp8_dramloop_nc   tag=dramloop_nc4      chunks=4
+fp8_dramloop_nc   tag=dramloop_nc_2d    s2d=1
+fp8_dramloop_nc   tag=dramloop_nc_wait  s2d=1 wait=1
+fp8_dramloop_nc   tag=dramloop_ls       ls=1
+fp8_dramloop_nc   tag=dramloop_ls4      chunks=4 ls=1
+fp8_dramloop_nc   tag=dramloop_kt       ktiles=2 ls=1
+fp8_dramloop_nc   tag=dramloop_relu     ls=1 relu=1
+fp8_chunked       tag=chunked
+fp8_chunked       tag=chunked4          chunks=4
+fp8_chunked       tag=chunked_2d        s2d=1
+fp6_chunk_timing  tag=chunk_timing
+fp6_chunk_timing  tag=chunk4_timing     chunks=4
+
+# chained matmuls C2 = (A1 @ B1) @ B2, C1 reused in place from the scratchpad (keys: size, dim)
+fp8_chain  size=64x64,128x128
+fp4_chain  size=64x64,128x128
+fp6_chain  size=64x64,128x128
+
+# Kernel tests (opt-in: `make mxk`): kernel templates for the BF16 LUT hardware (DIM >= 16).
 # data lines: name = data set (<name>.bin + .h, generated at build into data/), gen = mx/golden command.
 data  name=lutk_tiny    gen="gen_lutk_proj.py --m 32 --k 128 --n 64 --tag tiny --seed 0"
 data  name=lutk_tiny64  gen="gen_lutk_proj.py --m 64 --k 128 --n 64 --tag tiny64 --seed 0"

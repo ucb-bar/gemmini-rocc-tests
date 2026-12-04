@@ -53,7 +53,7 @@ static inline int popcount8(uint8_t x) {
 static void mvout_detile(uint8_t *dst, uint32_t spad_base, int M, int N) {
   int tiles_I = M / DIM, tiles_N = N / DIM;
   int total_rows = M * N / DIM;
-  static uint8_t tiled[128 * 128];
+  static uint8_t tiled[MATMUL_M * MATMUL_N];
   gemmini_config_st(DIM * sizeof(uint8_t));
   for (int r = 0; r < total_rows; r += DIM)
     gemmini_extended_mvout(tiled + r * DIM, spad_base + r, DIM, DIM);
@@ -82,15 +82,15 @@ int main() {
   if (mlockall(MCL_CURRENT | MCL_FUTURE) != 0) { perror("mlockall"); return 1; }
 #endif
 
-  // fp4 tiling: 32x32 mesh tiles -> tiles_I=M/32, tiles_J=N/32; K in 16-wide tiles.
+  // fp4 quad tiling: one tile = 2*DIM rows x 2*DIM cols, K-depth DIM
   int tiles_I = MATMUL_M / DIM / 2;
   int tiles_J = MATMUL_N / DIM / 2;
   int tiles_K = MATMUL_K / DIM;
 
   uint32_t a_base = 0;
   uint32_t b_base = BANK_NUM * BANK_ROWS - tiles_K * tiles_J * DIM;
-  int SPAD_DEST1 = 2048;   // C1 resident here; fp4 64x64 C1 footprint = (M/2)*N/16 = 128 rows
-  int SPAD_DEST2 = 4096;   // C2 here (clear of C1 and B2)
+  int SPAD_DEST1 = tiles_I * tiles_K * DIM;                    // C1: just past A1
+  int SPAD_DEST2 = SPAD_DEST1 + MATMUL_M / 2 * MATMUL_N / DIM;   // C2: just past C1
 
   static uint8_t C1_hw[MATMUL_M / 2][MATMUL_N];
   static uint8_t C2_hw[MATMUL_M / 2][MATMUL_N];

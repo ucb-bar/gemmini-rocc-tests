@@ -141,6 +141,19 @@ BY_NAME = {s.header.removeprefix("matmul_").removesuffix(".h"): s for s in SHAPE
 CHAINS = ["fp8_64x64", "fp8_128x128", "fp8_64x64_dim8", "fp8_64x64_dim32", "fp4_64x64", "fp4_128x128"]
 
 
+def shape_of(key: str) -> Shape:
+    """The table's shape, else one parsed from <fmt>_<M>x<N>[x<K>][_dim<D>] (K defaults to N)."""
+    if key in BY_NAME:
+        return BY_NAME[key]
+    import re
+    m = re.fullmatch(r"(fp8|fp4)_(\d+)x(\d+)(?:x(\d+))?(?:_dim(\d+))?", key)
+    if not m:
+        raise SystemExit(f"unknown shape {key}; known: {sorted(BY_NAME)} or <fmt>_<M>x<N>[x<K>][_dim<D>]")
+    fmt, M, N, K, dim = m.groups()
+    return Shape(f"matmul_{key}.h", int(M), int(K or N), int(N), fmt, dim=int(dim or 16),
+                 guard=f"INCLUDE_MATMUL_{key.upper()}_H")
+
+
 # --- operand sourcing --------------------------------------------------------------------------
 
 def _seed(name: str) -> int:
@@ -625,7 +638,7 @@ def _emit_chain_nibble(shape: Shape, d: dict[str, np.ndarray]) -> Path:
     f = FORMATS[shape.fmt]
     M, K, N = shape.M, shape.K, shape.N
     fmt = f.name.split(":")[0]                       # fp4 / fp6
-    stem = f"matmul_{fmt}_{M}x{N}_chain"
+    stem = f"matmul_{fmt}_{M}x{N}_chain" + ("" if shape.dim == 16 else f"_dim{shape.dim}")
     guard = f"INCLUDE_{stem.upper()}_H"
 
     def hw(codes):
@@ -739,10 +752,7 @@ def main() -> int:
     operands = load_operands(a.operands) if a.operands else None
     names = a.names or list(BY_NAME) + [f"chain_{c}" for c in CHAINS]
     for name in names:
-        key = name.removeprefix("chain_")
-        if key not in BY_NAME:
-            raise SystemExit(f"unknown shape {key}; known: {sorted(BY_NAME)}")
-        shape, t0 = BY_NAME[key], time.time()
+        shape, t0 = shape_of(name.removeprefix("chain_")), time.time()
         if name.startswith("chain_"):
             p = emit_chain(shape, build_chain(shape, verbose=False, operands=operands))
         else:

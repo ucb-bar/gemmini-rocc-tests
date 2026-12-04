@@ -63,7 +63,7 @@ static void load_scale_factors(volatile uint64_t *sf_mem, uint8_t *scale_factors
 static void mvout_detile(uint8_t *dst, uint32_t spad_base, int M, int N) {
   int tiles_I = M / DIM, tiles_N = N / DIM;
   int total_rows = M * N / DIM;
-  static uint8_t tiled[128 * 128];
+  static uint8_t tiled[MATMUL_M * MATMUL_N];
   gemmini_config_st(DIM * sizeof(uint8_t));
   for (int r = 0; r < total_rows; r += DIM)
     gemmini_extended_mvout(tiled + r * DIM, spad_base + r, DIM, DIM);
@@ -80,14 +80,15 @@ int main() {
   if (mlockall(MCL_CURRENT | MCL_FUTURE) != 0) { perror("mlockall"); return 1; }
 #endif
 
-  // ---- Tile dimensions (square 64x64 fp8) ----
+  // ---- Tile dimensions (square: C1 [M][N] is MM2's A, so K == N == M) ----
   int tiles_I = MATMUL_M / DIM;
   int tiles_J = MATMUL_N / DIM;
   int tiles_K = MATMUL_K / DIM;
 
   uint32_t a_base = 0;
   uint32_t b_base = BANK_NUM * BANK_ROWS - tiles_K * tiles_J * DIM;
-  int SPAD_DEST1 = MATMUL_M * MATMUL_K / DIM / 2;   // MM1 requant output (overlaps A1's second half, as at DIM16)
+  int SPAD_DEST1 = tiles_I * tiles_K * DIM;            // C1: just past A1
+  int SPAD_DEST2 = SPAD_DEST1 + MATMUL_M * MATMUL_N / DIM;   // C2: just past C1
 
   // C1 output buffer (fp8 bytes, 64x64) for the residency readback + check.
   static uint8_t C1_hw[MATMUL_M][MATMUL_N];
@@ -178,7 +179,6 @@ int main() {
   // ================= MM2: C2 = requant(C1 @ B2), C1 read IN PLACE from the scratchpad =================
   // C1 is resident at SPAD_DEST1 in the block-tiled operand layout, so MM2's operand A points straight
   // at it (no A mvin, no DRAM). MM1's output block-scales are REUSED as MM2's input A-scales.
-  int SPAD_DEST2 = 4 * SPAD_DEST1;             // C2 lands here (clear of C1 and B2 @ b_base)
   static uint8_t C2_hw[MATMUL_M][MATMUL_N];
   uint32_t c2_scales[512] __attribute__((aligned(32))) = {0};
   memset(C2_hw, 0, sizeof(C2_hw));

@@ -1,6 +1,6 @@
 // Bit-exact reference of the Gemmini VPU (src/main/scala/gemmini/vpu/{Vpu,VpuMath}.scala).
 // Shared by the bare-metal tests (golden on the host) and the Spike model (libgemmini).
-// One VPU row = one scratchpad row = VPU_LANES (8, or 4 at DIM=8) BF16 lanes (vpu_ref_exec_n: any count); lane l is bytes [2l, 2l+1] (little-endian) of the row.
+// One VPU row = one scratchpad row = VPU_LANES (DIM/2) BF16 lanes (vpu_ref_exec_n: any count); lane l is bytes [2l, 2l+1] (little-endian) of the row.
 #ifndef VPU_REF_H
 #define VPU_REF_H
 
@@ -11,8 +11,12 @@
 #pragma GCC push_options
 #pragma GCC optimize("no-fast-math")
 
-#ifndef VPU_LANES   // one DIM-byte spad row of BF16: 8 at DIM 16, 4 on the 8x8 mesh
+#ifndef VPU_LANES   // one DIM-byte spad row of BF16
+#ifdef DIM
+#define VPU_LANES (DIM / 2)
+#else
 #define VPU_LANES 8
+#endif
 #endif
 
 enum { VPU_ADD = 0, VPU_SUB = 1, VPU_MUL = 2, VPU_ADDS = 3, VPU_MULS = 4,

@@ -31,7 +31,7 @@ FORMATS = {'e4m3', 'e5m2', 'e4m3s', 'e2m3', 'e3m2', 'fp4'}
 
 
 class Test:
-    """src: path under mx/ (templates/<t>.c or src/<k>.c); data: the template's data header (MX_DATA_H); hdrs: all
+    """src: path under mx/ (templates/<t>.c); data: the template's data header (MX_DATA_H); hdrs: all
     generated data headers it needs, as <hw>/include/<name> (set by load()); blob: generated data set (kernel tests);
     dim: the DIM it builds for; group: make group."""
     def __init__(self, name, template, data, defs, src=None, blob=None, group='default'):
@@ -40,6 +40,17 @@ class Test:
         self.blob, self.group = blob, group
         self.dim = int(defs.get('MESH_DIM', 16))
         self.hdrs, self.committed = [], []
+        self.fits = True   # the shape divides into the target DIM's tiles
+        self.extra = False   # added by sizes= (built when asked for)
+        self.cap = None      # cap(hw): False when the test cannot fit hw's memories
+
+
+def fit(t, size, dim, mq=1, nq=1):
+    """t, marked as fitting DIM when M, N, K split into mesh tiles (mq / nq: 2 for quad operands, whose tiles cover
+    2*DIM rows / cols) and N, K into 32-wide scale blocks."""
+    M, N, K = mnk(size)
+    t.fits = M % (mq * dim) == 0 and N % (nq * dim) == 0 and K % dim == 0 and N % 32 == 0 and K % 32 == 0
+    return t
 
 
 SPEC = {'e4m3': 'fp8:e4m3', 'e5m2': 'fp8:e5m2', 'e4m3s': 'fp8:e4m3s', 'e2m3': 'fp6:e2m3', 'e3m2': 'fp6:e3m2',
@@ -73,19 +84,10 @@ def header_gen(h):
         fmt, size, chain, d, dim = m.groups()
         shape = ('chain_' if chain else '') + f'{fmt}_{size}{d or ""}'
         return Gen(f'gen_plain.py {shape}', int(dim or 16), path_arg=False)
-    m = re.fullmatch(r'matmul_data_e4m3_quad(_chain)?_(\d+)x\2_dim(\d+)', h)
+    m = re.fullmatch(r'matmul_fp6_(\d+)x\1_chain(?:_dim(\d+))?', h)
     if m:
-        chain, n, dim = m.groups()
-        seed = {64: 0, 128: 1}[int(n)]   # the seeds the committed goldens were made with
-        return Gen(f'gen_e4m3_quad_native.py --dim {dim} --M {n} --K {n} --N {n} --seed {seed}'
-                   + (' --chain' if chain else ''), int(dim))
-    m = re.fullmatch(r'matmul_fp6_(\d+)x\1_chain', h)
-    if m:
-        return Gen(f'gen_fp6_chain.py {m.group(1)}', path_arg=False)
-    if h == 'matmul_fp6_128x128x512':
-        return Gen('lut_mapping_demo.py', path_arg=False)
-    if h == 'matmul_data_mx_lut_hw':
-        return Gen('lut_mapping_demo.py', path_arg=False, env='MXGEMMINI_M=128 MXGEMMINI_K=128 MXGEMMINI_N=128')
+        dim = int(m.group(2) or 16)
+        return Gen(f'gen_fp6_chain.py {m.group(1)} --dim {dim}', dim, path_arg=False)
     raise ValueError(f'no generator for data header {h}.h')
 
 
@@ -116,7 +118,7 @@ def asym(p):
     for k in ('alt', 'wdiff'):
         if k in p:
             defs[k.upper()] = int(p[k])
-    return Test(name, 'asym', data, defs)
+    return fit(Test(name, 'asym', data, defs), size, dim, 1 if act == 'e4m3s' else 2, 1 if wei == 'e4m3s' else 2)
 
 
 LUT_PREFIX = {'e4m3': 'fp8_e4m3_lut', 'e5m2': 'fp8_e5m2', 'e2m3': 'fp6_e2m3_lut', 'e3m2': 'fp6_e3m2_lut'}
@@ -129,25 +131,20 @@ def lut_requant(p):
     dim, size = int(p.get('dim', 16)), p.get('size', '64x64')
     name = f'matmul_tiled_{LUT_PREFIX[fmt]}_{size}_requant'
     data = f'matmul_data_mx_lut_{fmt}_{size}' + (f'_dim{dim}' if dim != 16 else '')
-    return Test(name, 'lut_requant', data, {'FMT': fmt, 'MESH_DIM': dim})
+    return fit(Test(name, 'lut_requant', data, {'FMT': fmt, 'MESH_DIM': dim}), size, dim, 2, 2)
 
 
 def lut_bf16(p):
     fmt, dim, size = p['fmt'], int(p.get('dim', 16)), p.get('size', '64x64')
     data = f'matmul_data_mx_lut_{fmt}_{size}' + (f'_dim{dim}' if dim != 16 else '')
-    return Test(f'matmul_tiled_{LUT_PREFIX[fmt]}_{size}', 'lut_bf16', data, {'FMT': fmt, 'MESH_DIM': dim})
+    return fit(Test(f'matmul_tiled_{LUT_PREFIX[fmt]}_{size}', 'lut_bf16', data, {'FMT': fmt, 'MESH_DIM': dim}), size, dim, 2, 2)
 
 
 # Older plain-format tests: template -> (test name, data header); {d} = the header's _dim<N> (empty for dim 16).
 PLAIN = {
-    'fp8_requant_sq':  ('matmul_tiled_fp8_{size}_requant{d}', 'matmul_fp8_{size}{d}'),
-    'fp8_requant':     ('matmul_tiled_fp8_{size}_requant{d}', 'matmul_fp8_{size}{d}'),
-    'fp8_requant_big': ('matmul_tiled_fp8_{size}_requant{d}', 'matmul_fp8_{size}{d}'),
-    'fp8_single':      ('matmul_tiled_fp8_{size}_single{d}', 'matmul_fp8_{size}{d}'),
-    'fp4_requant':     ('matmul_tiled_fp4_{size}_requant{d}', 'matmul_fp4_{size}{d}'),
-    'fp4_nonrequant':  ('matmul_tiled_fp4_{size}_nonrequant{d}', 'matmul_fp4_{size}{d}'),
     'fp8_chain':       ('matmul_tiled_fp8_{size}_chain{d}', 'matmul_fp8_{size}_chain{d}'),
     'fp4_chain':       ('matmul_tiled_fp4_{size}_chain{d}', 'matmul_fp4_{size}_chain{d}'),
+    'fp6_chain':       ('matmul_tiled_fp6_{size}_chain{d}', 'matmul_fp6_{size}_chain{d}'),
 }
 
 
@@ -156,7 +153,9 @@ def plain(kind):
         dim, size = int(p.get('dim', 16)), p.get('size', '64x64')
         d = f'_dim{dim}' if dim != 16 else ''
         name, data = PLAIN[kind][0].format(size=size, d=''), PLAIN[kind][1].format(size=size, d=d)
-        return Test(name, kind, data, {'MESH_DIM': dim})
+        q = 1 if kind == 'fp8_chain' else 2
+        M, N, K = mnk(size)
+        return fit(Test(name, kind, data, {'MESH_DIM': dim}), size, dim, q, q) if M == N == K else None
     return make
 
 
@@ -186,7 +185,7 @@ def lutk(p):
     tag, dim, var, pad = p['tag'], int(p['dim']), p['var'], int(p.get('pad', 0))
     name = f'lutk_{tag}_{var}' + (f'_pad{pad}' if pad else '')
     defs = {'LK_DATA_H': _q(f'lutk_{tag}.h'), **_lutk_var(var), **({'LK_PADI': pad} if pad else {})}
-    return with_dim(Test(name, None, None, defs, src='src/lutk_proj.c', blob=f'lutk_{tag}', group='mxk'), dim)
+    return with_dim(Test(name, None, None, defs, src='templates/lutk_proj.c', blob=f'lutk_{tag}', group='mxk'), dim)
 
 
 def mxk_kblock(p):
@@ -195,21 +194,21 @@ def mxk_kblock(p):
     mix = var.endswith('_mix')
     defs = {'MK_CTR': 1, **({'MK_FP6': 1} if base == 6 else {}), **({'LK_MIX': 1} if mix else {}),
             'LK_DATA_H': _q(f'{blob}.h'), **_lutk_var(var.removesuffix('_mix'))}
-    return with_dim(Test(f'mxk_kblock{base}_{tag}_{var}', None, None, defs, src='src/mxk_kblock.c', blob=blob,
+    return with_dim(Test(f'mxk_kblock{base}_{tag}_{var}', None, None, defs, src='templates/mxk_kblock.c', blob=blob,
                          group='mxk'), dim)
 
 
 def mxk_micromix(p):
     tag, dim, nf = p['tag'], int(p['dim']), int(p.get('nf', 0))
     defs = {'MK_CTR': 1, **({'MM_NOFENCE': 1} if nf else {}), 'MM_DATA_H': _q(f'mxk_micromix_{tag}.h')}
-    return with_dim(Test(f'mxk_micromix_{tag}' + ('_nf' if nf else ''), None, None, defs, src='src/mxk_micromix.c',
+    return with_dim(Test(f'mxk_micromix_{tag}' + ('_nf' if nf else ''), None, None, defs, src='templates/mxk_micromix.c',
                          blob=f'mxk_micromix_{tag}', group='mxk'), dim)
 
 
 def mxk_kmixa(p):
     tag, dim = p['tag'], int(p['dim'])
     return with_dim(Test(f'mxk_kmixa_{tag}', None, None, {'KA_DATA_H': _q(f'mxk_kmixa_{tag}.h')},
-                         src='src/mxk_kmixa.c', blob=f'mxk_kmixa_{tag}', group='mxk'), dim)
+                         src='templates/mxk_kmixa.c', blob=f'mxk_kmixa_{tag}', group='mxk'), dim)
 
 
 #: power kernels: name -> (kernel: k8 / k6 = mxk_kblock 8 / 6, mm = mxk_micromix; variant or micromix data tag)
@@ -223,26 +222,125 @@ def mxk_pwr(p):
     kern, var = PWR[w]
     defs = {'MK_CB_DATA': 1} if chk else {'MK_POWER': 1, 'MK_PWR_ITERS': 8}
     if kern == 'mm':
-        blob, src = f'mxk_micromix_{var}', 'src/mxk_micromix.c'
+        blob, src = f'mxk_micromix_{var}', 'templates/mxk_micromix.c'
         defs.update({'MM_NOFENCE': 1, 'MM_DATA_H': _q(f'{blob}.h')})
     else:
-        blob, src = ('mxk_kblock6_pwr' if kern == 'k6' else 'lutk_pwr'), 'src/mxk_kblock.c'
+        blob, src = ('mxk_kblock6_pwr' if kern == 'k6' else 'lutk_pwr'), 'templates/mxk_kblock.c'
         defs.update({**({'MK_FP6': 1} if kern == 'k6' else {}), **({'LK_MIX': 1} if var.endswith('_mix') else {}),
                      'LK_DATA_H': _q(f'{blob}.h'), **_lutk_var(var.removesuffix('_mix'))})
     return with_dim(Test(f'mxk_pwr_{w}' + ('_chk' if chk else ''), None, None, defs, src=src, blob=blob,
                          group='mxk'), dim)
 
 
-def src(p):
-    """A one-off test in mx/src/<file>.c (file= defaults to name=); data=<header>: its data header (MX_DATA_H), the
-    header's _dim<N> variant for N != 16. It builds for the DIM in its name (_dim<N>), else for the line's dim=."""
-    m = re.search(r'_dim(\d+)$', p['name'])
-    dim = int(m.group(1)) if m else int(p.get('dim', 16))
-    data = p['data'] + (f'_dim{dim}' if dim != 16 else '') if 'data' in p else None
-    return with_dim(Test(p['name'], None, data, {}, src=f"src/{p.get('file', p['name'])}.c"), dim)
+def fp8(p):
+    """fp8 matmul: out=bf16|fp8 (requant), mvout=spad|dram (BF16 from the accumulator); mvin_wide: one mvin per several k-tiles."""
+    dim, size, out, mvout = int(p.get('dim', 16)), p.get('size', '64x64'), p.get('out', 'bf16'), p.get('mvout', 'spad')
+    if out not in ('bf16', 'fp8') or mvout not in ('spad', 'dram') or (out == 'fp8' and mvout == 'dram'):
+        raise ValueError(f'bad out={out} mvout={mvout}')
+    name = f'matmul_tiled_fp8_{size}' + ('_requant' if out == 'fp8' else '') + ('_DRAMMvout' if mvout == 'dram' else '')
+    defs = {'MESH_DIM': dim, 'OUT_FP8': int(out == 'fp8'), 'DRAM_MVOUT': int(mvout == 'dram'),
+            **{k.upper(): int(p[k]) for k in ('mvin_wide',) if k in p}}
+    t = Test(name, 'fp8', f'matmul_fp8_{size}' + (f'_dim{dim}' if dim != 16 else ''), defs)
+    return fit(t, size, dim, 2 if mvout == 'dram' else 1)   # the accumulator readback takes 2*DIM-row blocks
 
 
-TEMPLATES = {'asym': asym, 'src': src, 'lutk': lutk, 'mxk_pwr': mxk_pwr, 'mxk_kblock': mxk_kblock, 'mxk_micromix': mxk_micromix, 'mxk_kmixa': mxk_kmixa, 'lut_requant': lut_requant, 'lut_bf16': lut_bf16, **{k: plain(k) for k in PLAIN}}
+def fp4(p):
+    """fp4 matmul: out=bf16|fp4 (requant)."""
+    dim, size, out = int(p.get('dim', 16)), p.get('size', '64x64'), p.get('out', 'bf16')
+    if out not in ('bf16', 'fp4'):
+        raise ValueError(f'bad out={out}')
+    name = f'matmul_tiled_fp4_{size}' + ('_requant' if out == 'fp4' else '')
+    return fit(Test(name, 'fp4', f'matmul_fp4_{size}' + (f'_dim{dim}' if dim != 16 else ''),
+                    {'MESH_DIM': dim, 'OUT_FP4': int(out == 'fp4')}), size, dim, 2, 2)
+
+
+def dramloop(p):
+    """act x wei through native DRAM loops (BF16 out); nc / kt: N-chunk and K-tile per loop; ares=1: A resident."""
+    act, wei, dim, size = p['act'], p['wei'], int(p.get('dim', 16)), p.get('size', '64x64')
+    if act not in FORMATS or wei not in FORMATS:
+        raise ValueError(f'unknown format in act={act} wei={wei}')
+    d = f'_dim{dim}' if dim != 16 else ''
+    if act == wei == 'e4m3s':
+        name, data = f'matmul_tiled_fp8_{size}_dramloop', f'matmul_fp8_{size}{d}'
+    elif act == wei == 'fp4':
+        name, data = f'matmul_tiled_fp4_{size}_dramloop', f'matmul_fp4_{size}{d}'
+    elif act == wei:
+        name, data = f'matmul_tiled_{LUT_PREFIX[act]}_{size}_dramloop', f'matmul_data_mx_lut_{act}_{size}{d}'
+    else:
+        name = f'matmul_tiled_asym_{act}_{wei}_{size}_dramloop'
+        data = f'matmul_data_asym_{act}_{wei}' + ('' if size == '64x64' else f'_{size}') + d
+    defs = {'ACT': act, 'WEI': wei, 'MESH_DIM': dim, **{k.upper(): int(p[k]) for k in ('nc', 'kt', 'ares') if k in p}}
+    mq, nq = 1 if act == 'e4m3s' else 2, 1 if wei == 'e4m3s' else 2
+    M, N, K = mnk(size)
+    t = fit(Test(name, 'dramloop', data, defs), size, dim, mq, nq)
+    nc, kt = int(p.get('nc', N)), int(p.get('kt', K))
+    t.fits = t.fits and N % nc == 0 and K % kt == 0 and nc % (nq * dim) == 0 and kt % dim == 0 and kt % 32 == 0
+    if act != 'e4m3s' or wei != 'e4m3s':   # the smallest N-chunk / K-tile the template can pick must fit
+        n0, k0 = int(p['nc']) if 'nc' in p else nq * dim, int(p['kt']) if 'kt' in p else max(dim, 32)
+        t.cap = lambda hw: (M * n0 // (mq * nq * dim) <= hw.acc_rows // 2 and
+                            M * k0 // (mq * dim) + k0 * n0 // (nq * dim) <= hw.spad_rows // 2)
+    return t
+
+
+#: variant templates: template -> (name format, data header format); tag = the variant's name, the other keys its knobs
+VARIANT = {'fp8_dramloop_nc': ('matmul_tiled_fp8_{size}_{tag}', 'matmul_fp8_{size}{d}'),
+           'fp8_chunked': ('matmul_tiled_fp8_{size}_{tag}', 'matmul_fp8_{size}{d}'),
+           'fp6_chunk_timing': ('matmul_tiled_fp6_{size}_{tag}', 'matmul_fp6_{size}_chain{d}')}
+KNOBS = {'chunks': 'NCHUNKS', 'ktiles': 'K_TILES', 'ls': 'LOOP_SCALES', 's2d': 'SCALES_2D', 'wait': 'SCALE_WAIT',
+         'relu': 'RELU_OUT'}
+
+
+def variant(kind):
+    def make(p):
+        dim, size = int(p.get('dim', 16)), p.get('size', '128x128')
+        d = f'_dim{dim}' if dim != 16 else ''
+        name, data = VARIANT[kind][0].format(size=size, tag=p['tag']), VARIANT[kind][1].format(size=size, d=d)
+        bad = set(p) - {'dim', 'size', 'tag', *KNOBS}
+        if bad:
+            raise ValueError(f'unknown keys {sorted(bad)}')
+        t = Test(name, kind, data, {'MESH_DIM': dim, **{KNOBS[k]: int(p[k]) for k in KNOBS if k in p}})
+        M, N, K = mnk(size)
+        ch, kt = int(p.get('chunks', 2)), int(p.get('ktiles', 1))
+        if kind == 'fp8_dramloop_nc':
+            fit(t, size, dim)
+            t.fits = t.fits and (N // ch) % dim == 0 and (K // kt) % dim == 0 and (K // kt) % 32 == 0
+        elif kind == 'fp8_chunked':
+            fit(t, size, dim)
+            t.fits = t.fits and (M // ch) % dim == 0
+        else:   # fp6_chunk_timing: row chunks of 2*DIM-row tiles
+            fit(t, size, dim, 2, 2)
+            t.fits = t.fits and M == N == K and (M // (2 * dim)) % ch == 0
+        return t
+    return make
+
+
+def llama(kind):
+    """TinyLlama kernels (llama_mlp / llama_attention) on committed captured data: data= is the header (path from the
+    repo root, e.g. mlps/llama_mlp_tiny.h; built only for hardware with the precision it was made at), native=1 the
+    native DRAM-loop schedule."""
+    hdr_macro, native_macro = {'llama_mlp': ('LLAMA_MLP_HEADER', 'MLP_NATIVE'),
+                               'llama_attention': ('LLAMA_ATTN_HEADER', 'ATTN_NATIVE')}[kind]
+
+    def make(p):
+        data, native = p['data'], int(p.get('native', 0))
+        name = f"{kind}_{os.path.basename(data).removesuffix('.h').rsplit('_', 1)[1]}" + ('_native' if native else '')
+        t = Test(name, kind, None, {'MESH_DIM': int(p['dim']), hdr_macro: _q(data), **({native_macro: 1} if native else {})})
+        t.cap = lambda hw: header_precision(os.path.join(REPO, data)) == hw.prec
+        return t
+    return make
+
+
+def single(kind):
+    """A template with no keys of its own (templates/<kind>.c): name= overrides the test name, data= is its data
+    header (MX_DATA_H; the _dim<N> variant at N != 16)."""
+    def make(p):
+        dim = int(p.get('dim', 16))
+        data = p['data'] + (f'_dim{dim}' if dim != 16 else '') if 'data' in p else None
+        return Test(p.get('name', kind), kind, data, {'MESH_DIM': dim})
+    return make
+
+
+TEMPLATES = {'asym': asym, 'lutk': lutk, 'mxk_pwr': mxk_pwr, 'mxk_kblock': mxk_kblock, 'mxk_micromix': mxk_micromix, 'mxk_kmixa': mxk_kmixa, 'lut_requant': lut_requant, 'lut_bf16': lut_bf16, 'fp8': fp8, 'fp4': fp4, 'dramloop': dramloop, 'llama_mlp': llama('llama_mlp'), 'llama_attention': llama('llama_attention'), **{k: variant(k) for k in VARIANT}, **{k: plain(k) for k in PLAIN}}
 
 
 DATA = os.path.join(ROOT, 'data')   # generated data headers and blobs, per hardware (shared by all build dirs)
@@ -272,6 +370,7 @@ class Hw:
         self.dim = key('dim', 16)
         banks, spad_kib, acc_kib, cb = key('spad_banks', 4), key('spad_kib', 256), key('acc_kib', 64), key('lut_codebooks')
         bank_rows, acc_rows = spad_kib * 1024 // (banks * self.dim), acc_kib * 1024 // (self.dim * 8)
+        self.acc_rows, self.spad_rows = acc_rows, banks * bank_rows
         self.flags = (f'-DDIM={self.dim} -DBANK_NUM={banks} -DBANK_ROWS={bank_rows} -DACC_ROWS={acc_rows} '
                       f'-DSPAD_ROW_ADDR_BITS={15 if banks * bank_rows > 16384 else 14}'
                       + (f' -DLUT_W_CODEBOOKS={cb}' if cb else ''))
@@ -294,10 +393,16 @@ def header_precision(path):
     return first[len(STAMP):].strip() if first.startswith(STAMP) else None
 
 
-def load(hw, path=MANIFEST, data=None, headers=None):
-    """Tests of the manifest that build for hw's DIM; `data` lines (name=<blob> gen="<generator args>") go into the
-    data dict, and every data header generated for hw into headers: {<hw>/include/<name>: Gen}."""
-    tests = []
+#: templates with a size key (sizes= adds sizes to every line of these)
+SIZED = {'asym', 'lut_requant', 'lut_bf16', 'fp8', 'fp4', 'dramloop', *PLAIN, *VARIANT}
+
+
+def load(hw, path=MANIFEST, data=None, headers=None, sizes=()):
+    """Tests of the manifest for hw: every line builds for hw's DIM (a line's dim= limits the DIMs it supports), the
+    shapes that split into its tiles. sizes: extra sizes for every line of a sized template (lines that already have
+    the test keep theirs). `data` lines (name=<blob> gen="<generator args>") go into the data dict, and every data
+    header generated for hw into headers: {<hw>/include/<name>: Gen}."""
+    tests, names, extra = [], set(), []
     data = {} if data is None else data
     headers = {} if headers is None else headers
     for lineno, line in enumerate(open(path), 1):
@@ -309,15 +414,28 @@ def load(hw, path=MANIFEST, data=None, headers=None):
             data[kvs['name']] = kvs['gen']
             continue
         if kind not in TEMPLATES:
-            sys.exit(f'{path}:{lineno}: unknown template "{kind}"')
-        keys = list(kvs)
-        for combo in itertools.product(*(kvs[k].split(',') for k in keys)):
-            try:
-                t = TEMPLATES[kind](dict(zip(keys, combo)))
-            except (KeyError, ValueError) as e:
-                sys.exit(f'{path}:{lineno}: {e}')
-            if t.dim == hw.dim:
-                tests.append(t)
+            if not os.path.exists(os.path.join(ROOT, 'templates', kind + '.c')):
+                sys.exit(f'{path}:{lineno}: unknown template "{kind}"')
+            TEMPLATES[kind] = single(kind)
+        if 'dim' in kvs and str(hw.dim) not in kvs['dim'].split(','):
+            continue
+        kvs['dim'] = str(hw.dim)
+        variants = [(kvs, False)] + [({**kvs, 'size': ','.join(sizes)}, True)] * bool(sizes and kind in SIZED)
+        for kv, is_extra in variants:
+            keys = list(kv)
+            for combo in itertools.product(*(kv[k].split(',') for k in keys)):
+                try:
+                    t = TEMPLATES[kind](dict(zip(keys, combo)))
+                except (KeyError, ValueError) as e:
+                    sys.exit(f'{path}:{lineno}: {e}')
+                if t is not None and t.fits and (t.cap is None or t.cap(hw)):
+                    (extra if is_extra else tests).append(t)
+    names = {t.name for t in tests}
+    for t in extra:
+        t.extra = True
+        if t.name not in names:
+            names.add(t.name)
+            tests.append(t)
     for t in tests:
         for n in ([t.data] if t.data else src_headers(os.path.join(ROOT, t.src))):
             try:
@@ -372,7 +490,8 @@ def blob_gen(gen, hw):
 
 
 def cflags(t):
-    flags = [f'-DMX_DATA_H=\'"include/{t.data}.h"\''] if t.data else []
+    flags = [f'-DMX_TEST=\'"{t.name}"\'']
+    flags += [f'-DMX_DATA_H=\'"include/{t.data}.h"\''] if t.data else []
     flags += [f'-D{k}={v}' for k, v in t.defs.items()]
     return ' '.join(flags)
 
@@ -381,6 +500,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--hw', default=os.environ.get('HW') or DEFAULT_HW,
                     help=f'target hardware: libgemmini params file name or path (default: $HW, else {DEFAULT_HW})')
+    ap.add_argument('--size', default=os.environ.get('SIZE', ''),
+                    help='extra sizes (MxN[xK], comma-separated) for every sized test (default: $SIZE)')
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('list').add_argument('pattern', nargs='?', default='')
     sub.add_parser('show').add_argument('name')
@@ -389,7 +510,7 @@ def main():
     a = ap.parse_args()
     hw = Hw(a.hw)
     data, headers = {}, {}
-    tests = load(hw, data=data, headers=headers)
+    tests = load(hw, data=data, headers=headers, sizes=[x for x in a.size.split(',') if x])
 
     if a.cmd == 'list':
         for t in tests:
@@ -421,7 +542,8 @@ def main():
         print(f'MX_HW_FLAGS := {hw.flags}')
         for t in tests:
             # a default test whose goldens must be generated for this hardware is opt-in (mx_golden_tests)
-            print(f'mx_{"golden" if t.group == "default" and t.hdrs else t.group}_tests += {t.name}')
+            group = 'size' if t.extra else 'golden' if t.group == 'default' and t.hdrs else t.group
+            print(f'mx_{group}_tests += {t.name}')
             print(f'MX_SRC_{t.name} := {t.src}')
             print(f'MX_DEFS_{t.name} := {cflags(t)}')
             if t.blob:

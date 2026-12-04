@@ -4,14 +4,17 @@ include $(abs_top_srcdir)/Makefrag
 .DEFAULT_GOAL := all
 # Target hardware: a libgemmini params file (name or path); every MX test builds for it.
 HW ?= mx_d16_allfmtx2_asym_lut_vpu_bus128
+# SIZE=MxN[xK],...: also build every sized test at these sizes (goldens generated for them)
+comma := ,
+MX_MK = mx_tests$(if $(SIZE),-$(subst $(comma),_,$(SIZE))).mk
 # Re-made when the hardware or a committed data header changes (decides which headers to regenerate).
-mx_tests.mk: $(src_dir)/tests.txt $(src_dir)/mxtests.py $(wildcard $(src_dir)/src/*.c) \
+$(MX_MK): $(src_dir)/tests.txt $(src_dir)/mxtests.py $(wildcard $(src_dir)/templates/*.c) \
              $(wildcard $(HW) $(abs_top_srcdir)/../libgemmini/params/$(HW).yaml $(abs_top_srcdir)/include/matmul_*.h)
-	python3 $(src_dir)/mxtests.py --hw $(HW) mk > $@
-include mx_tests.mk
+	python3 $(src_dir)/mxtests.py --hw $(HW) --size '$(SIZE)' mk > $@
+include $(MX_MK)
 # Tests whose goldens must be generated for this hardware (no committed data at its precision) build only with
 # GOLDEN=1, or when asked for by name; the generation is lazy, for this hardware and the tests built.
-mx_tests = $(mx_default_tests) $(if $(GOLDEN),$(mx_golden_tests))
+mx_tests = $(mx_default_tests) $(if $(GOLDEN),$(mx_golden_tests)) $(mx_size_tests)
 tests = $(mx_tests)
 ifneq ($(GOLDEN)$(strip $(mx_golden_tests)),)
 ifeq ($(GOLDEN),)
@@ -23,7 +26,7 @@ include $(abs_top_srcdir)/common.mk
 
 CFLAGS_BAREMETAL += -I$(src_dir)
 CFLAGS += -I$(src_dir)
-vpath %.c $(src_dir)/src
+vpath %.c $(src_dir)/templates
 
 MX_TEMPLATE_DEPS = $(src_dir)/include/mx_test_common.h $(wildcard $(src_dir)/templates/*.c)
 
@@ -41,9 +44,9 @@ mx_extra_flags = $(if $(MX_HDRS_$(1)),-iquote $(MXHWDATA)) -iquote $(src_dir)/hw
                  $(if $(MX_BLOB_$(1)),-I$(MXHWDATA))
 
 .SECONDEXPANSION:
-# mx_tests.mk: a test re-links when it switches between a committed and a regenerated data header.
-$(addsuffix -baremetal,$(mx_default_tests) $(mx_golden_tests) $(mx_mxk_tests)): %-baremetal: $(GEMMINI_HEADERS) $(MX_TEMPLATE_DEPS) \
-    mx_tests.mk $$(src_dir)/$$(MX_SRC_$$*) $$(call mx_extra_deps,$$*)
+# $(MX_MK): a test re-links when it switches between a committed and a regenerated data header.
+$(addsuffix -baremetal,$(mx_default_tests) $(mx_golden_tests) $(mx_size_tests) $(mx_mxk_tests)): %-baremetal: $(GEMMINI_HEADERS) $(MX_TEMPLATE_DEPS) \
+    $(MX_MK) $$(src_dir)/$$(MX_SRC_$$*) $$(call mx_extra_deps,$$*)
 	$(CC_BAREMETAL) $(CFLAGS_BAREMETAL) $(call mx_extra_flags,$*) $(MX_DEFS_$*) $(src_dir)/$(MX_SRC_$*) $(LFLAGS) -o $@ \
 		$(wildcard $(BENCH_COMMON)/*.c) $(wildcard $(BENCH_COMMON)/*.S) $(if $(MX_BLOB_$*),data/$(MX_BLOB_$*)_blob.o) $(LIBS)
 

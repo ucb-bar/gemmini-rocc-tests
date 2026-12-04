@@ -355,7 +355,7 @@ def _rows_lut(packed):
 def emit(d):
     M, K, N = d["M"], d["K"], d["N"]
     GK, GN = K // 32, N // 32
-    stem = f"matmul_fp6_{M}x{N}_chain"
+    stem = f"matmul_fp6_{M}x{N}_chain" + (f"_dim{K_TILE}" if K_TILE != 16 else "")
     guard = f"INCLUDE_{stem.upper()}_H"
     A_hw = _hw_a(d["A1_idx"], K)
     B_pk, B2_pk = _pack_b(d["B1_idx"]), _pack_b(d["B2_idx"])
@@ -447,11 +447,16 @@ static const uint32_t C2_lut[{nAg}][3] = {{
 
 def main():
     import argparse
-    ap = argparse.ArgumentParser(description="fp6 chained-matmul data header (DIM 16).")
+    ap = argparse.ArgumentParser(description="fp6 chained-matmul data header.")
     ap.add_argument("size", type=int, nargs="?", default=64)
+    ap.add_argument("--dim", type=int, default=16, help="mesh DIM (tile K-depth; A tiles are 2*DIM rows)")
     precision.add_arg(ap)
     a = ap.parse_args()
     precision.load(a.params)
+    global A_TILE_M, K_TILE
+    A_TILE_M, K_TILE = 2 * a.dim, a.dim
+    import fp8_matmul_model
+    fp8_matmul_model.TILE = a.dim
     S = a.size
     print(f"fp6 chain {S}x{S}x{S} ...")
     d = build_chain(S)
