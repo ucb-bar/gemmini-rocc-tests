@@ -10,7 +10,13 @@
 #endif
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
+#define MX_A_PACKED 1
+#define MX_B_PACKED 1
+#define MX_A_LUT 6
+#define MX_B_LUT 6
+#define MX_C_LUT 6
+#define MX_CHAIN 1
+#include "include/mx_data.h"
 #include "include/mx_perf.h"
 
 #define VALUES_PER_BYTE 2
@@ -92,6 +98,7 @@ int main() {
   uint32_t c1_scales[512] __attribute__((aligned(32))) = {0};
   uint32_t c2_scales[512] __attribute__((aligned(32))) = {0};
   memset(C1_hw, 0, sizeof(C1_hw));
+  mx_data_init();
   memset(C2_hw, 0, sizeof(C2_hw));
 
   gemmini_flush(0);
@@ -140,8 +147,10 @@ int main() {
   p1.t_st = p1.t_ex;   // C1 stays resident: no mvout
 
   mvout_detile((uint8_t *) C1_hw, SPAD_DEST1, MATMUL_M / 2, MATMUL_N);
-  int c1_err = check_nibbles("C1", (uint8_t *) C1_hw, (const uint8_t *) C1_out, MATMUL_M / 2, MATMUL_N);
-  int c1_scale_err = 0;
+  mx_checksum(MX_TEST "_c1", C1_hw, sizeof(C1_hw));
+  int c1_err = 0, c1_scale_err = 0;
+#if MX_CHECK
+  c1_err = check_nibbles("C1", (uint8_t *) C1_hw, (const uint8_t *) C1_out, MATMUL_M / 2, MATMUL_N);
   { uint8_t *sf = (uint8_t *) c1_scales;
     for (int i = 0; i < MATMUL_M; i++)
       for (int b = 0; b < MATMUL_GN; b++)
@@ -151,6 +160,7 @@ int main() {
         } }
   if (c1_err == 0 && c1_scale_err == 0) printf("MM1 residency OK (C1 codes+scales exact).\n");
   else printf("MM1 residency FAILED: %d code, %d scale mismatches.\n", c1_err, c1_scale_err);
+#endif
 
   // ================= MM2: C2 = requant(C1 @ B2), C1 read IN PLACE, LUT reused =================
   // MM2's activation-in LUT = MM1's OUTPUT LUT (C1_lut). Reuse c1_scales as A-scales ([M][GN]->[GK][M]).
@@ -186,8 +196,10 @@ int main() {
   p2.t_st = p2.t_ex;
 
   mvout_detile((uint8_t *) C2_hw, SPAD_DEST2, MATMUL_M / 2, MATMUL_N);
-  int c2_err = check_nibbles("C2", (uint8_t *) C2_hw, (const uint8_t *) C2_out, MATMUL_M / 2, MATMUL_N);
-  int c2_scale_err = 0;
+  mx_checksum(MX_TEST "_c2", C2_hw, sizeof(C2_hw));
+  int c2_err = 0, c2_scale_err = 0;
+#if MX_CHECK
+  c2_err = check_nibbles("C2", (uint8_t *) C2_hw, (const uint8_t *) C2_out, MATMUL_M / 2, MATMUL_N);
   { uint8_t *sf = (uint8_t *) c2_scales;
     for (int i = 0; i < MATMUL_M; i++)
       for (int b = 0; b < MATMUL_GN; b++)
@@ -197,6 +209,7 @@ int main() {
         } }
   if (c2_err == 0 && c2_scale_err == 0) printf("MM2 chain OK (C2 codes+scales exact; C1 reused in place, LUT+scales reused).\n");
   else printf("MM2 chain FAILED: %d code, %d scale mismatches.\n", c2_err, c2_scale_err);
+#endif
 
   const uint64_t ideal = MX_PERF_IDEAL_QUAD(MATMUL_M, MATMUL_N, MATMUL_K, DIM);
   mx_perf_report_ideal(MX_TEST "_mm1", MATMUL_M, MATMUL_N, MATMUL_K, DIM, ideal, &p1);
@@ -206,7 +219,8 @@ int main() {
            (unsigned long)tot, (unsigned long)(2 * ideal), (unsigned long)(ex ? 200 * ideal / ex : 0)); }
 
   int total = c1_err + c1_scale_err + c2_err + c2_scale_err;
-  if (total == 0) printf("fp6 chain test PASSED (MM1 resident + reused as MM2 operand, LUT+scales reused).\n");
+  if (!MX_CHECK) ;
+  else if (total == 0) printf("fp6 chain test PASSED (MM1 resident + reused as MM2 operand, LUT+scales reused).\n");
   else printf("fp6 chain test FAILED: %d total mismatches.\n", total);
 
 #ifndef BAREMETAL

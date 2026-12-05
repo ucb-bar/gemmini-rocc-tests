@@ -64,16 +64,16 @@ lut_bf16  fmt=e5m2,e2m3
 lut_bf16  fmt=e4m3  size=128x128
 lut_bf16  fmt=e3m2  size=64x64,128x128,128x128x512
 
-# tests with no keys of their own (templates/<name>.c; name= renames, data= is the data header)
+# tests with no keys of their own (templates/<name>.c; name= renames, data= is the data header, size= its shape)
 vpu_ops
 vpu_softmax
 spad_requant
 spad_requant_fp4
-spad_requant_lut_fp6    data=matmul_data_mx_lut_e3m2_128x128
-chain_pipelined         data=matmul_fp8_64x64_chain
-chain_vpu_spad_requant  data=matmul_fp8_64x64_chain
-mx_mem_bw               data=matmul_fp8_128x128
-fp6_lut_blocked         name=matmul_tiled_fp6_128x128_lut_blocked  data=matmul_data_mx_lut_e3m2_128x128  dim=8,16
+spad_requant_lut_fp6    data=matmul_data_mx_lut_e3m2_128x128 size=128x128
+chain_pipelined         data=matmul_fp8_64x64_chain size=64x64
+chain_vpu_spad_requant  data=matmul_fp8_64x64_chain size=64x64
+mx_mem_bw               data=matmul_fp8_128x128 size=128x128
+fp6_lut_blocked         name=matmul_tiled_fp6_128x128_lut_blocked  data=matmul_data_mx_lut_e3m2_128x128 size=128x128  dim=8,16
 
 # TinyLlama MLP / attention kernels on captured data committed under mlps/ and transformers/ (built for hardware whose
 # precision matches it); native=1: the native DRAM-loop schedule

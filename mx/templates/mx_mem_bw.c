@@ -6,7 +6,7 @@
 #include <string.h>
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
+#include "include/mx_data.h"
 #include "include/mx_perf.h"
 
 
@@ -79,6 +79,7 @@ static void scale_load(phase_t *p, const char *name) {
 static uint8_t out_buf[N * N] __attribute__((aligned(64)));   // .bss: CPU-zeroed at boot, so mvout lines may be L1-owned
 
 int main() {
+  mx_data_init();
   gemmini_flush(0);
   gemmini_extended3_config_ex(WEIGHT_STATIONARY, 0, 0, ACC_SCALE_IDENTITY, 1, 1, 0, 0, false, 0, 0, 3, 0);
 

@@ -9,8 +9,13 @@
 #endif
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
 #include "include/mx_test_common.h"
+#define MX_A_PACKED 1
+#define MX_B_PACKED 1
+#define MX_A_LUT (MX_CODE(FMT) == 0 ? 8 : 6)
+#define MX_B_LUT MX_A_LUT
+#define MX_C_LUT MX_A_LUT
+#include "include/mx_data.h"
 
 #undef DIM
 #define DIM MESH_DIM
@@ -41,6 +46,7 @@ int main() {
   static uint32_t scale_factors[MATMUL_M * MATMUL_N / 32] __attribute__((aligned(32))) = {0};
   static uint8_t C_hw[MATMUL_M / 2][MATMUL_N];
   memset(C_hw, 0, sizeof(C_hw));
+  mx_data_init();
 
   gemmini_flush(0);
 
@@ -113,6 +119,8 @@ int main() {
     gemmini_extended_mvout(c_base + r * DIM, SPAD_DEST + r, DIM, DIM);
   gemmini_fence();
 
+  mx_checksum(MX_TEST, C_hw, MATMUL_M * MATMUL_N / 2);
+#if MX_CHECK
   int errors = 0;
   uint8_t *hw_bytes = (uint8_t *)C_hw;
   int printed = 0;
@@ -149,4 +157,7 @@ int main() {
   else
     printf(MX_STR(FMT) " LUT requant test FAILED: %d code, %d scale mismatches.\n", errors, scale_errors);
   return (errors == 0 && scale_errors == 0) ? 0 : 1;
+#else
+  return 0;
+#endif
 }

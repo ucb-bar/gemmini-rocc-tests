@@ -13,7 +13,9 @@
 #include <string.h>
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
+#define MX_BF16_IN C1_out_bf16
+#define MX_CHAIN 1
+#include "include/mx_data.h"
 #include "include/vpu_ref.h"   // VPU op codes
 
 
@@ -108,6 +110,15 @@ static uint64_t run(int mode) {   // 0 fenced, 1 program order, 2 pipelined
 
 static int check(const char *name) {
   int bad = 0, skipped = 0;
+#if !MX_CHECK
+  for (int t = 0; t < T; t++) {   // no golden: checksum each tile's C2
+    gemmini_config_st(DIM);
+    for (int r = 0; r < M * N / DIM; r += DIM) gemmini_extended_mvout(tmp + r * DIM, SP_C2[t] + r, DIM, DIM);
+    gemmini_fence();
+    mx_checksum(name, tmp, M * N);
+  }
+  return 0;
+#else
   for (int t = 0; t < T; t++) {
     int b1 = mvout_compare_tiled(SP_C1[t], C1_out), b1s = compare_scales(c1_scales[t], C1_scales_out, LOG2F[t], &skipped);
     int b2 = mvout_compare_tiled(SP_C2[t], C2_out), b2s = compare_scales(c2_scales[t], C2_scales_out, LOG2F[t], &skipped);
@@ -115,11 +126,13 @@ static int check(const char *name) {
       printf("  %s tile %d: C1 rows %d, C1 scales %d, C2 rows %d, C2 scales %d mismatches\n", name, t, b1, b1s, b2, b2s);
     bad += b1 + b1s + b2 + b2s;
   }
+#endif
   printf("%-9s check: %s (%d clamped scales skipped)\n", name, bad ? "FAIL" : "ok", skipped);
   return bad != 0;
 }
 
 int main() {
+  mx_data_init();
   memcpy(c1_bf16, C1_out_bf16, sizeof(c1_bf16));
 
   gemmini_flush(0);
@@ -144,6 +157,6 @@ int main() {
   for (int mode = 0; mode < 3; mode++)
     printf("PERF   %-9s %6llu cycles (%llu%% of fenced)\n", names[mode], (unsigned long long)cyc[mode],
            (unsigned long long)(cyc[mode] * 100 / cyc[0]));
-  printf("chain_pipelined %s\n", fail ? "FAILED" : "PASSED");
+  printf("chain_pipelined %s\n", !MX_CHECK ? "ran (not checked)" : fail ? "FAILED" : "PASSED");
   return fail;
 }

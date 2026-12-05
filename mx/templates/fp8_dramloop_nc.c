@@ -9,7 +9,7 @@
 #include <string.h>
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
+#include "include/mx_data.h"
 #include "include/mx_perf.h"
 
 
@@ -39,6 +39,7 @@ static const char *evn[8] = { "exe_active", "ex", "ld", "st", "ld_ex", "st_ex", 
 
 int main() {
   memset(C_hw, 0, sizeof(C_hw));
+  mx_data_init();
   const int I = MATMUL_M / DIM, J = NC / DIM, K = MATMUL_K / DIM;
   for (int c = 0; c < NCHUNKS; c++)
     for (int kb = 0; kb < MATMUL_GK; kb++) {
@@ -135,6 +136,8 @@ int main() {
   counter_snapshot_reset();
 
   int errors = 0;
+  mx_checksum(MX_TEST, C_hw, sizeof(C_hw));
+#if MX_CHECK
   for (int i = 0; i < MATMUL_M; i++)
     for (int j = 0; j < MATMUL_N; j++)
     {
@@ -153,6 +156,7 @@ int main() {
     printf("fp8 WS native multi-loop (%d chunks) test PASSED (no mismatches).\n", NCHUNKS);
   else
     printf("fp8 WS native multi-loop (%d chunks) test FAILED with %d mismatches.\n", NCHUNKS, errors);
+#endif
 
   uint64_t loop = t3 - t2, ideal = (uint64_t) MATMUL_M * MATMUL_N * MATMUL_K / (DIM * DIM);
   printf("PERF " MX_TEST " scales=%lu loops=%lu total=%lu ideal=%lu util(loops)=%lu%%\n",

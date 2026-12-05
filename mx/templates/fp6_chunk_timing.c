@@ -9,7 +9,13 @@
 #include <string.h>
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
+#define MX_A_PACKED 1
+#define MX_B_PACKED 1
+#define MX_A_LUT 6
+#define MX_B_LUT 6
+#define MX_C_LUT 6
+#define MX_CHAIN 1
+#include "include/mx_data.h"
 #include "include/mx_perf.h"
 
 #ifndef NCHUNKS
@@ -51,8 +57,10 @@ static void mvout_detile(uint8_t *dst, uint32_t spad_base, int M, int N) {
 
 static int count_bad(const uint8_t *got, int Mp, int N) {
   int bad = 0;
+#if MX_CHECK
   for (int i = 0; i < Mp; i++)
     for (int j = 0; j < N; j++) bad += got[i * N + j] != C1_out[i][j];
+#endif
   return bad;
 }
 
@@ -66,6 +74,7 @@ static inline void fp6_config_ex(void) {
 }
 
 int main() {
+  mx_data_init();
   const int tiles_I = MATMUL_M / DIM / 2, tiles_J = MATMUL_N / DIM / 2, tiles_K = MATMUL_K / DIM;
   const int chunk_I = tiles_I / NCHUNKS;
   const uint32_t a_base = 0, b_base = BANK_NUM * BANK_ROWS - tiles_K * tiles_J * DIM;
@@ -143,6 +152,7 @@ int main() {
   mx_perf_report_ideal(MX_TEST "_chunked", MATMUL_M, MATMUL_N, MATMUL_K, DIM, ideal, &p2);
   printf("one loop: C1 %d bad bytes (expect 0); chunked: chunk 0 %d bad bytes (expect 0), later chunks not checked\n",
          bad_one, bad_c0);
+  mx_checksum(MX_TEST, C_hw, sizeof(C_hw));
   const int fail = bad_one != 0;
   printf("fp6 chunk timing %s\n", fail ? "FAILED (one-loop C1 mismatch)" : "DONE");
   return fail;

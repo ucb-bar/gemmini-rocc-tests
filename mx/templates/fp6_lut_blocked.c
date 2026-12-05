@@ -9,7 +9,11 @@
 #include <string.h>
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
+#define MX_A_PACKED 1
+#define MX_B_PACKED 1
+#define MX_A_LUT 6
+#define MX_B_LUT 6
+#include "include/mx_data.h"
 #include "include/mx_perf.h"
 
 #ifndef NBLK
@@ -37,15 +41,19 @@ static int count_bad(uint32_t base, const char *tag) {
   for (int r = 0; r < MATMUL_M * MATMUL_N * 2 / DIM; r += DIM)
     gemmini_extended_mvout((uint8_t *) C_hw + r * DIM, base + r, DIM, DIM);
   gemmini_fence();
+  mx_checksum(tag, C_hw, sizeof(C_hw));
   int bad = 0;
+#if MX_CHECK
   for (int i = 0; i < MATMUL_M; i++)
     for (int j = 0; j < MATMUL_N; j++)
       if (C_hw[i][j] != C_out_bf16[i][j] && bad++ < 10)
         printf("%s C[%d][%d] got %04x exp %04x\n", tag, i, j, C_hw[i][j], C_out_bf16[i][j]);
+#endif
   return bad;
 }
 
 int main() {
+  mx_data_init();
   const int tiles_I = MATMUL_M / DIM / 2, tiles_J = MATMUL_N / DIM / 2, tiles_K = MATMUL_K / DIM;
   const int blk_I = tiles_I / NBLK, blk_rows = blk_I * 2 * DIM;
   const uint32_t a_base = 0, b_end = BANK_NUM * BANK_ROWS, b_base = b_end - tiles_K * tiles_J * DIM;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the plain-format (fp8/fp4) matmul data headers include/matmul_fp*.h.
+"""Generate the plain-format (fp8/fp4) matmul data headers mx/include/matmul_fp*.h.
 
 Operands are seeded random element codes with random E8M0 block scales, so this needs nothing outside
 this repo. Goldens: C_out_bf16 from the bit-exact mesh model (fp8_matmul_model / fp4_matmul_model),
@@ -29,7 +29,7 @@ from wire import e8m0_decode, e8m0_encode_exact  # noqa: E402
 
 BLOCK = 32
 #: where headers are written (MX_DATA_DIR overrides; default: the repo include/)
-OUT_DIR = Path(os.environ.get("MX_DATA_DIR", HERE.parent.parent / "include"))
+OUT_DIR = Path(os.environ.get("MX_DATA_DIR", HERE.parent / "include"))
 
 import precision   # per mesh row product / accumulator precision (--params)
 

@@ -9,7 +9,9 @@
 #include <string.h>
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
+#define MX_BF16_IN C1_out_bf16
+#define MX_CHAIN 1
+#include "include/mx_data.h"
 #include "include/vpu_ref.h"
 #include "include/mx_e4m3_ref.h"
 
@@ -85,13 +87,17 @@ static int check(const char *pass) {
     for (int n = 0; n < N; n++) {
       if (got[m * N + n] != c1_codes_ref[m][n] && bad1++ < 4)
         printf("  %s C1[%d][%d]: hw %02x ref %02x\n", pass, m, n, got[m * N + n], c1_codes_ref[m][n]);
+#if MX_CHECK
       c1_vs_golden += c1_codes_ref[m][n] != C1_out[m][n];
+#endif
     }
   for (int m = 0; m < M; m++)
     for (int b = 0; b < MATMUL_GN; b++)
       if (c1_scales[b * MATMUL_M + m] != c1_scales_ref[m][b] && bad1s++ < 4)
         printf("  %s C1 scale[%d][%d]: hw %02x ref %02x\n", pass, m, b, c1_scales[b * MATMUL_M + m], c1_scales_ref[m][b]);
   mvout_detile(got, SP_C2, M, N);
+  mx_checksum(pass, got, M * N);
+#if MX_CHECK
   for (int m = 0; m < M; m++)
     for (int n = 0; n < N; n++)
       if (got[m * N + n] != C2_out[m][n] && bad2++ < 4)
@@ -103,12 +109,14 @@ static int check(const char *pass) {
       if (c2_scales[b * MATMUL_M + m] != ref + 1 && bad2s++ < 4)
         printf("  %s C2 scale[%d][%d]: hw %02x ref %02x\n", pass, m, b, c2_scales[b * MATMUL_M + m], ref + 1);
     }
+#endif
   printf("%s: C1 codes %d, C1 scales %d, C2 codes %d, C2 scales %d mismatches (%d clamped C2 scales skipped; "
          "x2 C1 codes vs C1_out differ in %d)\n", pass, bad1, bad1s, bad2, bad2s, skipped, c1_vs_golden);
   return bad1 || bad1s || bad2 || bad2s || c1_vs_golden;
 }
 
 int main() {
+  mx_data_init();
   // host goldens for the VPU + requant stages
   for (int m = 0; m < M; m++)
     for (int n = 0; n < N; n++) c1_bf16[m][n] = C1_out_bf16[m][n];
@@ -125,6 +133,6 @@ int main() {
   printf("PERF chain: mvin 4 KB B2 + 8 KB BF16 -> vpu x2 (512 rows) -> spad_requant (128 blocks) -> mm2 64x64x64: %llu cycles\n",
          (unsigned long long)(t1 - t0));
 
-  printf("chain_vpu_spad_requant %s\n", fail ? "FAILED" : "PASSED");
+  printf("chain_vpu_spad_requant %s\n", fail ? "FAILED" : !MX_CHECK ? "PASSED (C1 vs host reference; C2 not checked)" : "PASSED");
   return fail;
 }

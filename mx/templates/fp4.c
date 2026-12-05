@@ -10,7 +10,9 @@
 #endif
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
+#define MX_A_PACKED 1
+#define MX_B_PACKED 1
+#include "include/mx_data.h"
 
 #ifndef OUT_FP4
 #define OUT_FP4 0
@@ -44,6 +46,7 @@ int main() {
   static out_t C_hw[MATMUL_M][OUT_COLS];
   static uint32_t scale_factors[MATMUL_M * MATMUL_N / 32 / 4 + 1] __attribute__((aligned(32)));
   memset(C_hw, 0, sizeof(C_hw));
+  mx_data_init();
 
   int tiles_I = MATMUL_M / DIM / 2;
   int tiles_J = MATMUL_N / DIM / 2;
@@ -102,6 +105,8 @@ int main() {
   gemmini_fence();
 
   int errors = 0;
+  mx_checksum(MX_TEST, C_hw, OUT_FP4 ? MATMUL_M * MATMUL_N / 2 : sizeof(C_hw));
+#if MX_CHECK
 #if OUT_FP4
   // C_out [M/2][N]: two output rows packed per byte (low, high nibble)
   int diff1 = 0, diff2 = 0, diff3plus = 0;
@@ -144,6 +149,7 @@ int main() {
     printf("fp4 WS bf16 test PASSED (no mismatches).\n");
   else
     printf("fp4 WS bf16 test FAILED with %d mismatches.\n", errors);
+#endif
 #endif
 
 #ifndef BAREMETAL

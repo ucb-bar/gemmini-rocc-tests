@@ -9,8 +9,19 @@
 #endif
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
 #include "include/mx_test_common.h"
+#define MX_A_PACKED (!MX_SINGLE(ACT))
+#define MX_B_PACKED (!MX_SINGLE(WEI))
+#if !MX_SINGLE(ACT) && !MX_SINGLE(WEI)
+#define MX_A_LUT ((MX_CODE(ACT) == 0 || MX_CODE(WEI) == 0) ? 8 : 6)
+#define MX_B_LUT MX_A_LUT
+#define MX_C_LUT MX_A_LUT
+#elif MX_SINGLE(ACT) && MX_CODE(WEI) != 2
+#define MX_B_LUT 8
+#elif MX_SINGLE(WEI) && MX_CODE(ACT) != 2
+#define MX_A_LUT 8
+#endif
+#include "include/mx_data.h"
 
 #undef DIM
 #define DIM MESH_DIM
@@ -68,6 +79,7 @@ int main() {
   static uint32_t scale_factors[MATMUL_M * MATMUL_N / 32] __attribute__((aligned(32))) = {0};
   static uint64_t C_hw[MATMUL_M][OUT_COLS];
   memset(C_hw, 0, sizeof(C_hw));
+  mx_data_init();
 
   gemmini_flush(0);
 
@@ -167,6 +179,8 @@ int main() {
          (unsigned long long)(t2 - t1), (unsigned long long)(t3 - t2), (unsigned long long)(t3 - t0));
 #endif
 
+  mx_checksum(MX_TEST, C_hw, OUT_FP4 ? MATMUL_M * MATMUL_N / 2 : sizeof(C_hw));
+#if MX_CHECK
 #if OUT_FP4
   // fp4 requant: 2 output rows per byte (bits[3:0] = row 2r, bits[7:4] = row 2r+1), HW-tiled
   int errors = 0;
@@ -224,5 +238,8 @@ int main() {
   if (errors == 0) printf(MSG " PASSED (no mismatches).\n");
   else             printf(MSG " FAILED with %d mismatches.\n", errors);
   return errors == 0 ? 0 : 1;
+#endif
+#else
+  return 0;
 #endif
 }

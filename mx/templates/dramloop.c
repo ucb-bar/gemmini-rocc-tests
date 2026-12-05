@@ -7,8 +7,16 @@
 #include <string.h>
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
 #include "include/mx_test_common.h"
+#define MX_A_PACKED (!MX_SINGLE(ACT))
+#define MX_B_PACKED (!MX_SINGLE(WEI))
+#if !MX_SINGLE(ACT) && MX_CODE(ACT) != 2
+#define MX_A_LUT (MX_CODE(ACT) == 0 ? 8 : 6)
+#endif
+#if !MX_SINGLE(WEI) && MX_CODE(WEI) != 2
+#define MX_B_LUT (MX_CODE(WEI) == 0 ? 8 : 6)
+#endif
+#include "include/mx_data.h"
 #include "include/mx_perf.h"
 
 #ifndef NC
@@ -61,6 +69,7 @@ static uint32_t B_lut_al[sizeof(B_lut) / 4] __attribute__((aligned(64)));
 
 int main() {
   memset(C_hw, 0, sizeof(C_hw));
+  mx_data_init();
   memcpy(A_sc, A_scales_row, sizeof(A_sc));
   memcpy(B_sc, B_scales_col, sizeof(B_sc));
   int nc = NC ? NC : MATMUL_N, kt = KT ? KT : MATMUL_K;
@@ -156,12 +165,15 @@ int main() {
   perf.t_st = perf.t_ex;   // the loops store C themselves
 
   int errors = 0;
+  mx_checksum(MX_TEST, C_hw, sizeof(C_hw));
+#if MX_CHECK
   for (int i = 0; i < MATMUL_M; i++)
     for (int j = 0; j < MATMUL_N; j++)
       if (C_hw[i][j] != C_out_bf16[i][j] && errors++ < 16)
         printf("MISMATCH @(%d,%d) HW=0x%04x EXP=0x%04x\n", i, j, C_hw[i][j], C_out_bf16[i][j]);
+#endif
   mx_perf_report(MX_TEST, MATMUL_M, MATMUL_N, MATMUL_K, DIM, &perf);
   printf(MX_TEST " %dx%dx%d dim%d nc=%d kt=%d (%d loops): %s (%d mismatches)\n", MATMUL_M, MATMUL_N, MATMUL_K, DIM,
-         nc, kt, loops, errors ? "FAILED" : "PASSED", errors);
+         nc, kt, loops, !MX_CHECK ? "ran" : errors ? "FAILED" : "PASSED", errors);
   return errors != 0;
 }

@@ -8,7 +8,9 @@
 #include <string.h>
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
+#define MX_BF16_IN C_out_bf16
+#define MX_C_LUT 6
+#include "include/mx_data.h"
 
 
 #define M MATMUL_M
@@ -27,25 +29,31 @@ static uint8_t scales_hw2[M * GN] __attribute__((aligned(64)));
 
 static int check_scales(const char *name, const uint8_t *hw) {
   int bad = 0;
+#if MX_CHECK
   for (int m = 0; m < M; m++)
     for (int b = 0; b < GN; b++)
       if (hw[b * M + m] != C_scales_row[b][m] && bad++ < 4)
         printf("  %s scale[%d][%d]: hw %02x ref %02x\n", name, m, b, hw[b * M + m], C_scales_row[b][m]);
+#endif
   return bad;
 }
 
 static int check_codes(const char *name, int tiled) {
   int bad = 0;
+  mx_checksum(name, codes_hw, sizeof(codes_hw));
+#if MX_CHECK
   for (int p = 0; p < M / 2; p++)
     for (int n = 0; n < N; n++) {
       const int row = tiled ? ((p / DIM) * (N / DIM) + n / DIM) * DIM + p % DIM : p * (N / DIM) + n / DIM;
       const uint8_t got = codes_hw[row * DIM + n % DIM], exp = C_proj_hw[p][n];
       if (got != exp && bad++ < 6) printf("  %s byte[%d][%d]: hw %02x ref %02x\n", name, p, n, got, exp);
     }
+#endif
   return bad;
 }
 
 int main() {
+  mx_data_init();
   memcpy(C_lut_al, C_lut, sizeof(C_lut_al));
   memcpy(X, C_out_bf16, sizeof(X));
   gemmini_flush(0);
@@ -76,6 +84,6 @@ int main() {
   printf("spad_requant_lut_fp6 %dx%d: flat %d, tiled %d byte mismatches; scales %d, %d mismatches; %llu cycles (requant+mvout)\n",
          M, N, bad_flat, bad_tiled, bad_sc, bad_sc2, (unsigned long long)(t1 - t0));
   const int fail = bad_flat || bad_tiled || bad_sc || bad_sc2;
-  printf("spad_requant_lut_fp6 %s\n", fail ? "FAILED" : "PASSED");
+  printf("spad_requant_lut_fp6 %s\n", !MX_CHECK ? "ran (not checked)" : fail ? "FAILED" : "PASSED");
   return fail;
 }

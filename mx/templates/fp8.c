@@ -10,7 +10,7 @@
 #endif
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
+#include "include/mx_data.h"
 #include "include/mx_perf.h"
 
 #ifndef OUT_FP8
@@ -62,6 +62,7 @@ int main() {
   static out_t C_hw[MATMUL_M][OUT_COLS];
   static uint32_t scale_factors[MATMUL_M * MATMUL_N / 32 / 4 + 1] __attribute__((aligned(32)));
   memset(C_hw, 0, sizeof(C_hw));
+  mx_data_init();
 
   int tiles_I = MATMUL_M / DIM;
   int tiles_J = MATMUL_N / DIM;
@@ -148,6 +149,8 @@ int main() {
   MX_PERF_MARK(perf.t_st);
 
   int errors = 0;
+  mx_checksum(MX_TEST, C_hw, OUT_FP8 ? MATMUL_M * MATMUL_N : sizeof(C_hw));
+#if MX_CHECK
 #if OUT_FP8
   int diff1 = 0, diff2 = 0, diff3plus = 0;
   uint8_t *hw_bytes = (uint8_t *) C_hw;
@@ -188,6 +191,7 @@ int main() {
     printf("fp8 WS matmul test PASSED (no mismatches).\n");
   else
     printf("fp8 WS matmul test FAILED with %d mismatches.\n", errors);
+#endif
 #endif
 
   mx_perf_report(MX_TEST, MATMUL_M, MATMUL_N, MATMUL_K, DIM, &perf);

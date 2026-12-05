@@ -9,7 +9,8 @@
 #endif
 
 #include "include/gemmini_testutils.h"
-#include MX_DATA_H
+#define MX_CHAIN 1
+#include "include/mx_data.h"
 
 #define GEMMINI_SF_MEM 0x40088000
 #define GEMMINI_SF_MEM_A (GEMMINI_SF_MEM + 0x2000)
@@ -94,6 +95,7 @@ int main() {
   static uint8_t C1_hw[MATMUL_M][MATMUL_N];
   uint32_t c1_scales[512] __attribute__((aligned(32))) = {0};
   memset(C1_hw, 0, sizeof(C1_hw));
+  mx_data_init();
 
   // ---- Gemmini setup ----
   gemmini_flush(0);
@@ -144,8 +146,10 @@ int main() {
   //      config_st = N (full-row stride), reconstructing flat C1_hw[M][N]. ----
   mvout_detile((uint8_t *) C1_hw, SPAD_DEST1, MATMUL_M, MATMUL_N);
 
+  mx_checksum(MX_TEST "_c1", C1_hw, sizeof(C1_hw));
+  int errors = 0, diff1 = 0, diff2 = 0, diff3plus = 0, scale_errors = 0;
+#if MX_CHECK
   // ---- Check C1 codes vs golden C1_out, byte by byte ----
-  int errors = 0, diff1 = 0, diff2 = 0, diff3plus = 0;
   uint8_t *hw = (uint8_t *) C1_hw;
   for (int i = 0; i < MATMUL_M; i++)
     for (int j = 0; j < MATMUL_N; j++) {
@@ -159,7 +163,6 @@ int main() {
     }
 
   // ---- Check the E8M0 block scales MM1's requantizer wrote vs golden C1_scales_out ----
-  int scale_errors = 0;
   uint8_t *sf = (uint8_t *) c1_scales;
   for (int i = 0; i < MATMUL_M; i++)
     for (int b = 0; b < MATMUL_GN; b++) {
@@ -175,6 +178,7 @@ int main() {
   else
     printf("MM1 residency FAILED: %d code, %d scale mismatches (1b=%d 2b=%d 3+b=%d).\n",
            errors, scale_errors, diff1, diff2, diff3plus);
+#endif
 
   // ================= MM2: C2 = requant(C1 @ B2), C1 read IN PLACE from the scratchpad =================
   // C1 is resident at SPAD_DEST1 in the block-tiled operand layout, so MM2's operand A points straight
@@ -220,8 +224,10 @@ int main() {
   // ---- C2 readback (de-tile, same as C1) ----
   mvout_detile((uint8_t *) C2_hw, SPAD_DEST2, MATMUL_M, MATMUL_N);
 
-  // ---- Check C2 codes vs golden C2_out and C2 scales vs C2_scales_out ----
+  mx_checksum(MX_TEST "_c2", C2_hw, sizeof(C2_hw));
   int c2_errors = 0, c2_scale_errors = 0;
+#if MX_CHECK
+  // ---- Check C2 codes vs golden C2_out and C2 scales vs C2_scales_out ----
   uint8_t *hw2 = (uint8_t *) C2_hw;
   for (int i = 0; i < MATMUL_M; i++)
     for (int j = 0; j < MATMUL_N; j++) {
@@ -244,9 +250,11 @@ int main() {
     printf("MM2 chain OK (C2 codes+scales exact; C1 reused in place, scales reused).\n");
   else
     printf("MM2 chain FAILED: %d code, %d scale mismatches.\n", c2_errors, c2_scale_errors);
+#endif
 
   int total = errors + scale_errors + c2_errors + c2_scale_errors;
-  if (total == 0)
+  if (!MX_CHECK) ;
+  else if (total == 0)
     printf("fp8 chain test PASSED (MM1 resident + reused as MM2 operand, scales reused).\n");
   else
     printf("fp8 chain test FAILED: %d total mismatches.\n", total);
