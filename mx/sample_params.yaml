@@ -1,0 +1,17 @@
+# Target hardware for the MX tests (same format as libgemmini/params/*.yaml): 16x16, every format, asym/LUT/VPU.
+dim: 16                        # PE-array size, DIM x DIM
+type: mx                       # mx, or bf16 for the non-MX baseline
+spad_kib: 256                  # scratchpad capacity, in spad_banks banks
+spad_banks: 4
+acc_kib: 64                    # accumulator capacity
+lut_codebooks: 128             # QuantLut weight codebooks
+formats: [fp4, e3m2, e2m3, e4m3, e5m2]
+dual_throughput: [e3m2, e2m3, e4m3, e5m2]   # formats that run 2 per lane
+features: [asym, lut, vpu]     # asymmetric act/weight formats, LUT projection, VPU
+mesh_precision:                # per mesh row: product / accumulator float eXmY
+  - {rows: 0-7,   prod: e4m3, acc: e4m4}
+  - {rows: 8-9,   prod: e4m3, acc: e4m5}
+  - {rows: 10-14, prod: e4m3, acc: e4m6}
+  - {rows: 15,    prod: e4m3, acc: e8m7}
+perf:                          # libgemmini timing model (config/perf_config.h)
+  mem.bus_bytes: 16
