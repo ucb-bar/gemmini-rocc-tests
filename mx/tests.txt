@@ -75,10 +75,10 @@ chain_vpu_spad_requant  data=matmul_fp8_64x64_chain size=64x64
 mx_mem_bw               data=matmul_fp8_128x128 size=128x128
 fp6_lut_blocked         name=matmul_tiled_fp6_128x128_lut_blocked  data=matmul_data_mx_lut_e3m2_128x128 size=128x128  dim=8,16
 
-# TinyLlama MLP / attention kernels on captured data committed under mlps/ and transformers/ (built for hardware whose
+# TinyLlama MLP / attention kernels on captured data committed under mx/transformer/ (built for hardware whose
 # precision matches it); native=1: the native DRAM-loop schedule
-llama_mlp        data=mlps/llama_mlp_tiny.h          native=0,1  dim=16
-llama_attention  data=transformers/llama_attn_tiny.h  native=0,1  dim=16
+llama_mlp        data=mx/transformer/llama_mlp_tiny.h      native=0,1  dim=16
+llama_attention  data=mx/transformer/llama_attn_tiny.h  native=0,1  dim=16
 
 # fp8 keys: size (MxN[xK]), out=bf16|fp8 (requant), mvout=spad|dram (BF16 from the accumulator), dim;
 #          mvin_wide=1 (one mvin per several k-tiles)
@@ -119,7 +119,7 @@ fp8_chain  size=64x64,128x128
 fp4_chain  size=64x64,128x128
 fp6_chain  size=64x64,128x128
 
-# Kernel tests (opt-in: `make mxk`): kernel templates for the BF16 LUT hardware (DIM >= 16).
+# Kernel tests (GOLDEN=1 only: inputs are generated too): kernel templates for the BF16 LUT hardware (DIM >= 16).
 # data lines: name = data set (<name>.bin + .h, generated at build into data/), gen = mx/golden command.
 data  name=lutk_tiny    gen="gen_lutk_proj.py --m 32 --k 128 --n 64 --tag tiny --seed 0"
 data  name=lutk_tiny64  gen="gen_lutk_proj.py --m 64 --k 128 --n 64 --tag tiny64 --seed 0"

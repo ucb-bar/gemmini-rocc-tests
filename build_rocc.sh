@@ -4,11 +4,31 @@
 #
 # Usage: ./build_rocc.sh [make targets...]   (targets are top-level dirs, like build.sh)
 #   ./build_rocc.sh mx            # build all MX tests
+#   ./build_rocc.sh mx ../libgemmini/params/mx_d8_allfmtx2_asym_lut_vpu_bus128.yaml   # MX tests for that hardware
 #   ./build_rocc.sh bareMetalC    # build the original Gemmini tests
 #   ./build_rocc.sh               # build everything
 # To rebuild a single test after the first run:
 #   ( cd build_rocc/mx && make -f .../mx/Makefile \
 #       matmul_tiled_fp8_64x64_requant-baremetal )
+
+# MX hardware: a params .yaml argument (or HW=<names/paths>) becomes HW=<absolute paths>
+args=(); hw=()
+for a in "$@"; do
+    case $a in
+        *.yaml) hw+=("$a") ;;
+        HW=*)   for h in ${a#HW=}; do hw+=("$h"); done ;;
+        *)      args+=("$a") ;;
+    esac
+done
+for i in "${!hw[@]}"; do
+    case ${hw[$i]} in *.yaml)
+        [ -f "${hw[$i]}" ] || { echo "$0: no such params file: ${hw[$i]}"; exit 1; }
+        hw[$i]=$(realpath "${hw[$i]}") ;;
+    esac
+done
+[ ${#hw[@]} -gt 0 ] && args+=("HW=${hw[*]}")
+
+cd "$(dirname "$0")"
 
 if [ ! -d "build_rocc" ] ; then
     autoconf && \
@@ -27,4 +47,4 @@ cd build_rocc
 
 # The RoCC/Spike flows only consume -baremetal binaries, so build those only. This also skips the
 # -linux/-pk variants of tests that don't link in this env (e.g. llama_mlp/llama_attention: expf, tohost_exit).
-make -j BAREMETAL_ONLY=1 $@
+make -j BAREMETAL_ONLY=1 "${args[@]}"

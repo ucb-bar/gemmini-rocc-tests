@@ -34,45 +34,29 @@ MX tests run MxGemmini's microscaling matmuls, VPU and LUT paths, with the same 
 FireSim. By default they run on synthesized inputs and print an output checksum; `GOLDEN=1` generates bit-exact
 Python goldens for the target hardware and checks every result against them.
 
-**Hardware.** A build targets one libgemmini params file, `HW=<hw>` (`../libgemmini/params/<hw>.yaml`, default
-`mx_d16_allfmtx2_asym_lut_vpu_bus128`). It sets the mesh `DIM`, memories, LUT codebooks and the goldens' precision;
-tests whose shape does not fit that `DIM` are skipped.
-
-| Template | Keys | Example test |
-|---|---|---|
-| `fp8`, `fp4` | `size`, `out`, `mvout` | `matmul_tiled_fp8_128x128_requant` |
-| `asym` | `act`, `wei`, `size`, `out` | `matmul_tiled_asym_e4m3s_fp4_64x64` |
-| `lut_bf16`, `lut_requant` | `fmt`, `size` | `matmul_tiled_fp6_e3m2_lut_128x128` |
-| `fp8_chain`, `fp4_chain`, `fp6_chain` | `size` | `matmul_tiled_fp6_64x64_chain` |
-| `dramloop` | `act`, `wei`, `size`, `nc`, `kt` | `matmul_tiled_fp4_128x128_dramloop` |
-| `llama_mlp`, `llama_attention` | `data`, `native` | `llama_mlp_tiny_native` |
-| `lutk`, `mxk_*` (kernels, `make mxk`) | `tag`, `var` | `mxk_kblock8_l7p_lut0` |
+**Hardware.** A build targets one params YAML, default `mx/sample_params.yaml` (16x16, every format). It sets the
+mesh `DIM`, memories, LUT codebooks and the goldens' precision; tests whose shape does not fit that `DIM` are skipped.
+Any libgemmini params file (`libgemmini/params/*.yaml`) works too, e.g. for 8x8, 32x32 or BF16 PEs.
 
 *Every line of `mx/tests.txt` names a template and its keys; each combination of key values is one test.*
 
-**Layout**
+**Data.** Due to space and speed, the mx tests don't check their output. Building with `GOLDEN=1` generates a reference header and 
+checks against it. Kernel tests (`lutk_*`, `mxk_*`) need generated inputs, so they can only build if the flag `GOLDEN=1` is enabled. Transformer tests (`llama_*`) always check against the small data in `mx/transformer/`. Generating needs python3 + torch, takes minutes and writes large files to `mx/data/<hw>/`.
+
+**Repo Structure**
 - `mx/templates/`: one source per kernel; formats, sizes and `DIM` are build flags, never separate files.
 - `mx/include/`: MX headers, the hardware params header and `mx_data.h` (golden data, or synthesized inputs without it).
 - `mx/golden/`: the bit-exact models; with `GOLDEN=1` they write each test's golden to `mx/data/<hw>/` (not in git).
-- `mlps/`, `transformers/`: captured TinyLlama data; the `llama_*` tests always check against it, on 16x16 bus128 only.
-- `jobs/`: RTL simulation run lists (test names for `simq run BINARY=jobs/<list>.jobs`).
-
-**Examples** (`../libgemmini/params/`)
-
-| `HW` | What it builds for |
-|---|---|
-| `mx_d16_allfmtx2_asym_lut_vpu_bus128` | 16x16, every format, the default |
-| `mx_d8_allfmtx2_asym_lut_vpu_bus128` | 8x8 |
-| `mx_d32_allfmtx2_asym_lut_vpu_bus128` | 32x32 |
-| `mx_d16_allfmtx2_asym_lut_vpu_bf16pe` | 16x16 with BF16 PEs |
+- `jobs/`: Example run lists.
 
 ```shell
-./build_rocc.sh mx                                                   # default hardware, results not checked
-./build_rocc.sh mx GOLDEN=1                                          # generate goldens, check every result
-./build_rocc.sh mx HW="mx_d8_allfmtx2_asym_lut_vpu_bus128 mx_d32_allfmtx2_asym_lut_vpu_bus128" SIZE=256x256
-./build_rocc.sh mxk HW=mx_d32_allfmtx2_asym_lut_vpu_bus128
-mx/mxtests.py --hw mx_d32_allfmtx2_asym_lut_vpu_bus128 show matmul_tiled_fp4_128x128_dramloop   # flags, data, Spike command
+./build_rocc.sh mx                                    # mx/sample_params.yaml, results not checked
+./build_rocc.sh mx GOLDEN=1                           # generate goldens and kernel data, check every result
+./build_rocc.sh mx /path/to/my_hw.yaml SIZE=256x256   # other hardware (into build_rocc/mx/my_hw/), extra size
+mx/mxtests.py --hw /path/to/my_hw.yaml show matmul_tiled_fp4_128x128_dramloop   # flags, data, Spike command
 ```
 
 RoCC builds (rocket, Spike) use `./build_rocc.sh`, MMIO builds (Radiance) `./build_mmio.sh`. Plain Gemmini tests
 (`bareMetalC/`, `imagenet/`, ...) keep using `include/gemmini_params.h`.
+
+*The last commit before the MX additions is `7c540b3`.*

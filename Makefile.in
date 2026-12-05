@@ -4,11 +4,12 @@ XLEN            := @XLEN@
 RISCVTOOLS      := @RISCVTOOLS@
 ROCC = examples
 RUNNER         := "spike --extension=gemmini "
-# MX tests: target hardware (libgemmini params files, names or paths; several build one after another), each built
+# MX tests: target hardware (params YAML paths, or libgemmini params names; several build one after another), each built
 # into mx/<hw>/
-HW             ?= mx_d16_allfmtx2_asym_lut_vpu_bus128
+HW             ?= $(abs_top_srcdir)/mx/sample_params.yaml
+mx_hw           = $(foreach h,$(HW),$(if $(filter %.yaml,$(h)),$(abspath $(h)),$(h)))
 
-.PHONY: all bareMetalC mx mxk clean imagenet transformers mlps
+.PHONY: all bareMetalC mx clean imagenet transformers mlps
 all: bareMetalC mx imagenet transformers mlps
 
 vars = \
@@ -25,13 +26,8 @@ bareMetalC:
 mx_vars = abs_top_srcdir=$(abs_top_srcdir) XLEN=$(XLEN) PREFIX=$(ROCC)-mx src_dir=$(abs_top_srcdir)/mx RISCVTOOLS=$(RISCVTOOLS)
 
 mx:
-	set -e; for h in $(HW); do n=$$(basename $$h .yaml); mkdir -p mx/$$n; \
+	set -e; for h in $(mx_hw); do n=$$(basename $$h .yaml); mkdir -p mx/$$n; \
 	  $(MAKE) -C mx/$$n -f $(abs_top_srcdir)/mx/Makefile $(mx_vars) HW=$$h; done
-
-# kernel tests (lutk, mxk_*): not in `all`
-mxk:
-	set -e; for h in $(HW); do n=$$(basename $$h .yaml); mkdir -p mx/$$n; \
-	  $(MAKE) -C mx/$$n -f $(abs_top_srcdir)/mx/Makefile $(mx_vars) HW=$$h mxk; done
 
 imagenet:
 	mkdir -p $@
