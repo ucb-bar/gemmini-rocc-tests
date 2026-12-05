@@ -1,19 +1,16 @@
-#ifndef GEMMINI_PARAMS_H
-#define GEMMINI_PARAMS_H
+// Plain BF16 Gemmini element types and macros (BF16 elements, FP32 accumulator), the same on every BF16 hardware.
+// Included by include/gemmini_params.h, which the build writes from the hardware's params YAML (type: bf16).
+#ifndef BF16_TYPES_H
+#define BF16_TYPES_H
 
 #include <stdint.h>
 #include <limits.h>
 
 #define XCUSTOM_ACC 3
-#define DIM 8
 #define ADDR_LEN 32
-#define BANK_NUM 4
-#define BANK_ROWS 4096
-#define SPAD_ROW_ADDR_BITS 14
-#define ACC_ROWS 2048
 #define MAX_BYTES 64
-#define MAX_BLOCK_LEN (MAX_BYTES/(DIM*2))
-#define MAX_BLOCK_LEN_ACC (MAX_BYTES/(DIM*4))
+#define MAX_BLOCK_LEN (DIM * 2 >= MAX_BYTES ? 1 : MAX_BYTES/(DIM*2))
+#define MAX_BLOCK_LEN_ACC (DIM * 4 >= MAX_BYTES ? 1 : MAX_BYTES/(DIM*4))
 
 typedef uint16_t elem_t;
 #define ELEM_T_IS_LOWPREC_FLOAT
@@ -91,4 +88,4 @@ typedef uint32_t acc_scale_t_bits;
 
 #define HAS_FIRST_LAYER_OPTIMIZATIONS
 
-#endif // GEMMINI_PARAMS_H
+#endif // BF16_TYPES_H

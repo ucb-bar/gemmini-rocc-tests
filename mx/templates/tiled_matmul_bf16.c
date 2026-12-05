@@ -1,6 +1,6 @@
 // See LICENSE for license details.
 
-// BF16 tiled matmul for the plain BF16 Gemmini (BF16Dim*BaselineConfig, gemmini_params_bf16_dim*_vpu.h), two phases:
+// BF16 tiled matmul for the plain BF16 Gemmini (BF16Dim16BaselineConfig; type: bf16 params YAML), two phases:
 // rounding (random BF16 data) and layout (multi-tile, padded, exact integer data; see L_DIM_*).
 // C = A * B + D with BF16 A, B, C and an FP32 bias D, checked bit-exactly against a CPU model of the hardware:
 //   - each mesh column sums one DIM-long K chunk through BF16 FMA PEs (hardfloat MulAddRecFN, one RNE rounding to BF16
@@ -20,7 +20,7 @@
 #include "include/gemmini_testutils.h"
 
 #if !defined(ELEM_T_IS_FLOAT) || ELEM_T_EXP_BITS != 8 || ELEM_T_SIG_BITS != 8
-#error "tiled_matmul_bf16 needs a BF16 Gemmini header (gemmini_params_bf16_dim*_vpu.h)"
+#error "tiled_matmul_bf16 needs type: bf16 hardware (HW=<bf16 params YAML>)"
 #endif
 
 // RTL sim: the CPU reference (software BF16 FMAs, I*J*K of them) dominates the run, so keep it small while still

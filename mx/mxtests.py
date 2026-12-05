@@ -7,7 +7,7 @@
   ./mxtests.py [--hw HW] data HEADER...   generate data headers for HW into mx/data/<hw>/ (e.g. for other sources)
 
 HW is the target hardware: a params YAML path (default mx/sample_params.yaml), or the name of a libgemmini params file
-(software/libgemmini/params/<HW>.yaml; $LIBGEMMINI selects another libgemmini checkout). Its dim and memories become the build's -D flags (mx/include/gemmini_params.h);
+(software/libgemmini/params/<HW>.yaml; $LIBGEMMINI selects another libgemmini checkout). Its dim and memories become the build's include/gemmini_params.h (`params`);
 each test builds for that DIM when its shape fits (a manifest line's dim= limits the DIMs it supports). The same file
 runs the test on Spike (GEMMINI_PARAMS), and an RTL config elaborated from it runs the same binary.
 Goldens are never committed. A test that needs one is opt-in (make GOLDEN=1, SIZE=, or its own target): its data
@@ -361,7 +361,7 @@ DEFAULT_HW = os.path.join(ROOT, 'sample_params.yaml')
 
 
 class Hw:
-    """Target hardware from a libgemmini params file: name, path, dim, the build's -D flags, and the precision stamp
+    """Target hardware from a params YAML: name, path, dim, its include/gemmini_params.h defines, and the precision stamp
     ('MESH_PROD_PRECISION {{e,m},..} MESH_ACC_PRECISION {{e,m},..}') its goldens need."""
     def __init__(self, hw):
         path = hw if hw.endswith('.yaml') else os.path.join(LIBGEMMINI, 'params', hw + '.yaml')
@@ -374,15 +374,15 @@ class Hw:
         def key(k, default=None):
             m = re.search(rf'^{k}:\s*(\d+)', text, re.M)
             return int(m.group(1)) if m else default
-        if re.search(r'^type:\s*bf16', text, re.M):
-            sys.exit(f'{path}: type bf16 is the non-MX baseline; MX tests need type mx')
+        self.bf16 = bool(re.search(r'^type:\s*bf16', text, re.M))   # plain BF16 Gemmini: only the BF16 tests build
         self.dim = key('dim', 16)
         banks, spad_kib, acc_kib, cb = key('spad_banks', 4), key('spad_kib', 256), key('acc_kib', 64), key('lut_codebooks')
-        bank_rows, acc_rows = spad_kib * 1024 // (banks * self.dim), acc_kib * 1024 // (self.dim * 8)
+        elem, acc = (2, 4) if self.bf16 else (1, 8)   # bytes per element / accumulator entry
+        bank_rows, acc_rows = spad_kib * 1024 // (banks * self.dim * elem), acc_kib * 1024 // (self.dim * acc)
         self.acc_rows, self.spad_rows = acc_rows, banks * bank_rows
-        self.flags = (f'-DDIM={self.dim} -DBANK_NUM={banks} -DBANK_ROWS={bank_rows} -DACC_ROWS={acc_rows} '
-                      f'-DSPAD_ROW_ADDR_BITS={15 if banks * bank_rows > 16384 else 14}'
-                      + (f' -DLUT_W_CODEBOOKS={cb}' if cb else ''))
+        self.defines = {'DIM': self.dim, 'BANK_NUM': banks, 'BANK_ROWS': bank_rows, 'ACC_ROWS': acc_rows,
+                        'SPAD_ROW_ADDR_BITS': 15 if banks * bank_rows > 16384 else 14,
+                        **({'LUT_W_CODEBOOKS': cb} if cb and not self.bf16 else {})}
         rows = [None] * self.dim
         for lo, hi, pe, pm, ae, am in re.findall(
                 r'rows:\s*(\d+)(?:-(\d+))?,\s*prod:\s*e(\d+)m(\d+),\s*acc:\s*e(\d+)m(\d+)', text):
@@ -401,6 +401,9 @@ def header_precision(path):
     first = open(path).readline()
     return first[len(STAMP):].strip() if first.startswith(STAMP) else None
 
+
+#: plain BF16 Gemmini tests (type: bf16 hardware)
+BF16 = {'tiled_matmul_bf16', 'mvout_spad_vpu_bf16'}
 
 #: templates with a size key (sizes= adds sizes to every line of these)
 SIZED = {'asym', 'lut_requant', 'lut_bf16', 'fp8', 'fp4', 'dramloop', *PLAIN, *VARIANT}
@@ -426,6 +429,8 @@ def load(hw, path=MANIFEST, data=None, headers=None, sizes=()):
             if not os.path.exists(os.path.join(ROOT, 'templates', kind + '.c')):
                 sys.exit(f'{path}:{lineno}: unknown template "{kind}"')
             TEMPLATES[kind] = single(kind)
+        if (kind in BF16) != hw.bf16:   # BF16 tests build only for type: bf16 hardware, MX tests only for MX
+            continue
         if 'dim' in kvs and str(hw.dim) not in kvs['dim'].split(','):
             continue
         kvs['dim'] = str(hw.dim)
@@ -509,6 +514,7 @@ def main():
     sub.add_parser('list').add_argument('pattern', nargs='?', default='')
     sub.add_parser('show').add_argument('name')
     sub.add_parser('mk')
+    sub.add_parser('params')
     sub.add_parser('data').add_argument('headers', nargs='+')
     a = ap.parse_args()
     hw = Hw(a.hw)
@@ -528,18 +534,23 @@ def main():
             print(f'data      mx/data/{h}.h  <- mx/golden/{headers[h].cmd} --params {hw.name}.yaml')
         if t.blob:
             print(f'data      mx/data/{hw.name}/{t.blob}.bin/.h  <- mx/golden/{blob_gen(data[t.blob], hw)}')
-        print(f'flags     {hw.flags} {cflags(t)}')
+        print(f'flags     {cflags(t)}  (hardware: include/gemmini_params.h, `params`)')
         print(f'spike     GEMMINI_PARAMS={os.path.relpath(hw.path, REPO)} spike --extension=gemmini '
               f'build_rocc/mx/{hw.name}/{t.name}-baremetal  (from {os.path.basename(REPO)}/)')
     elif a.cmd == 'data':
         for h in a.headers:
             name = os.path.basename(h).removesuffix('.h')
             print(generate(name, hw, header_gen(name)))
+    elif a.cmd == 'params':   # include/gemmini_params.h for this hardware
+        print(f'// Written by mx/mxtests.py from {hw.path}: the target hardware\'s parameters.')
+        print('#ifndef GEMMINI_PARAMS_H\n#define GEMMINI_PARAMS_H')
+        for k, v in hw.defines.items():
+            print(f'#define {k} {v}')
+        print(f'#include "include/{"bf16" if hw.bf16 else "mx"}_types.h"\n#endif')
     elif a.cmd == 'mk':
         print('# Generated by mxtests.py from mx/tests.txt -- do not edit.')
         print(f'MX_HW_NAME := {hw.name}')
         print(f'MX_HW_YAML := {hw.path}')
-        print(f'MX_HW_FLAGS := {hw.flags}')
         for t in tests:
             # a test that cannot run without its golden builds only with GOLDEN=1 (mx_golden_tests)
             group = 'size' if t.extra else 'golden' if t.group == 'default' and t.hdrs and not nodata(t) else t.group

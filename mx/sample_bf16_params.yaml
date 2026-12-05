@@ -1,0 +1,8 @@
+# Plain BF16 Gemmini for the BF16 tests (same format as libgemmini/params/*.yaml): 16x16, BF16 elements, FP32 accumulator.
+dim: 16                        # PE-array size, DIM x DIM
+type: bf16                     # bf16: plain BF16 Gemmini, no MX
+spad_kib: 256                  # scratchpad capacity, in spad_banks banks
+spad_banks: 4
+acc_kib: 64                    # accumulator capacity
+mesh_precision:                # per mesh row: product / accumulator float eXmY
+  - {rows: 0-15,  prod: e8m7, acc: e8m7}

@@ -156,3 +156,7 @@ data  name=mxk_kblock6_pwr      gen="gen_mxk_kblock.py --m 64 --k 256 --n 128 --
 data  name=mxk_micromix_pwr468  gen="gen_mxk_micromix.py --m 64 --n 128 --groups 4:5,6:2,8:1 --tag pwr468 --seed 0 --dims 16,32"
 data  name=mxk_micromix_pwr4    gen="gen_mxk_micromix.py --m 64 --n 128 --groups 4:8 --tag pwr4 --seed 0 --dims 16,32"
 mxk_pwr       kernel=fp8,fp6,w4a8,lut,lutmix,lutmix6,a4w4,micromix  dim=16,32  chk=0,1
+
+# Plain BF16 Gemmini (BF16 elements, FP32 accumulator): built only for type: bf16 hardware
+tiled_matmul_bf16
+mvout_spad_vpu_bf16

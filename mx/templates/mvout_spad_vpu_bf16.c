@@ -1,6 +1,6 @@
 // See LICENSE for license details.
 
-// Plain BF16 Gemmini (gemmini_params_bf16_dim*_vpu.h): matmul output moved from the accumulator into the scratchpad
+// Plain BF16 Gemmini (BF16Dim16BaselineConfig; type: bf16 params YAML): matmul output moved from the accumulator into the scratchpad
 // (MVOUT_SPAD), then read there by the VPU.
 //   acc = D + A0*B0 + A1*B1        (two K tiles accumulated on an FP32 bias)
 //   S   = mvout_spad(acc)          (BF16 rows in the scratchpad)
@@ -15,7 +15,7 @@
 #include "include/gemmini_testutils.h"
 
 #if !defined(ELEM_T_IS_FLOAT) || ELEM_T_EXP_BITS != 8 || ELEM_T_SIG_BITS != 8
-#error "mvout_spad_vpu_bf16 needs a BF16 Gemmini header (gemmini_params_bf16_dim*_vpu.h)"
+#error "mvout_spad_vpu_bf16 needs type: bf16 hardware (HW=<bf16 params YAML>)"
 #endif
 
 #define k_VPU_EXEC 33
